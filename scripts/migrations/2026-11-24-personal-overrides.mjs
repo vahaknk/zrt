@@ -93,3 +93,15 @@ await api('PATCH', '/collections/schedule_overrides', {
   },
 });
 console.log('~ schedule_overrides note');
+
+// The «Director» policy (Sarin) edits schedule_overrides — it needs the same
+// rights on the junction, or saving `members` fails. (Added 2026-11-26.)
+const DIRECTOR_POLICY = '5073e07e-6729-4883-bceb-8e70ae54aeb7';
+const granted = new Set(
+  ((await api('GET', `/permissions?filter[policy][_eq]=${DIRECTOR_POLICY}&filter[collection][_eq]=${JUNCTION}&fields=action&limit=-1`)).data ?? []).map((p) => p.action)
+);
+for (const action of ['read', 'create', 'update', 'delete']) {
+  if (granted.has(action)) { console.log(`= Director ${action} ${JUNCTION}`); continue; }
+  await api('POST', '/permissions', { policy: DIRECTOR_POLICY, collection: JUNCTION, action, fields: ['*'], permissions: null, validation: null });
+  console.log(`+ Director ${action} ${JUNCTION}`);
+}
