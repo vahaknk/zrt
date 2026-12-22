@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 import { randomUUID } from 'crypto';
-import { requireMember, hasFacilitatorPage } from '../../../../lib/platformAuth';
+import { requireMember, canManageWorkshopOrCloud } from '../../../../lib/platformAuth';
 import type { FilePurpose } from '../../../../lib/platformFiles';
 import { adminPost, adminPatch, adminDelete } from '../../../../lib/directusAdmin';
 import { MAX_FILE_BYTES, fileKind, storageKey, startMultipartUpload } from '../../../../lib/platformFiles';
@@ -9,7 +9,8 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 
 // Starts an upload: records the file and returns presigned part URLs the
 // browser PUTs to directly. POST { filename, size, mime, purpose }.
-// purpose: "library" (facilitators/team), "submission" (participants in a
+// purpose: "library" (a material's file, with the { workshop } or { cloud }
+// it is for, by that group's facilitator), "submission" (participants in a
 // workshop/cloud) or "reply" (anyone; checked when attached to a thread).
 export const POST: APIRoute = async ({ request }) => {
   const member = await requireMember(request);
@@ -17,7 +18,7 @@ export const POST: APIRoute = async ({ request }) => {
 
   const body = await request.json().catch(() => ({}));
   const purpose = (['library', 'submission', 'reply'].includes(body.purpose) ? body.purpose : 'library') as FilePurpose;
-  if (purpose === 'library' && !hasFacilitatorPage(member)) return json({ error: 'Forbidden' }, 403);
+  if (purpose === 'library' && !canManageWorkshopOrCloud(member, Number(body.workshop) || null, Number(body.cloud) || null)) return json({ error: 'Forbidden' }, 403);
   if (purpose === 'submission' && !member.workshop && member.clouds.length === 0) return json({ error: 'Forbidden' }, 403);
   const filename = String(body.filename ?? '').trim();
   const size = Number(body.size);

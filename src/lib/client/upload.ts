@@ -26,12 +26,14 @@ function putPart(url: string, blob: Blob, onBytes: (n: number) => void): Promise
 export async function uploadFile(
   file: File,
   onProgress: (fraction: number) => void,
-  purpose: 'library' | 'submission' | 'reply' = 'library'
+  purpose: 'library' | 'submission' | 'reply',
+  // Library files: the workshop or cloud the material is for (required).
+  group: { workshop?: number; cloud?: number } = {}
 ): Promise<string> {
   const start = await fetch('/api/platform/files', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ filename: file.name, size: file.size, mime: file.type, purpose }),
+    body: JSON.stringify({ filename: file.name, size: file.size, mime: file.type, purpose, ...group }),
   });
   const info = await start.json().catch(() => ({}));
   if (!start.ok) throw new UploadError(info.error ?? 'upload_failed');

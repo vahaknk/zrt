@@ -2,7 +2,7 @@
 import PlatformLayout from '../../../layouts/PlatformLayout.astro';
 import { requireMember, isWebUrl, hasFacilitatorPage, memberTimezone, displayName } from '../../../lib/platformAuth';
 import { memberMeetings, formatMeetingTime } from '../../../lib/zardipum';
-import { libraryFiles, formatSize, MAX_FILE_BYTES } from '../../../lib/platformFiles';
+import { libraryFiles, MAX_FILE_BYTES } from '../../../lib/platformFiles';
 import { groupSubmissions, staffMembers, type Submission } from '../../../lib/submissions';
 import { asset } from '../../../lib/asset';
 import SubmissionList from '../../../components/SubmissionList.astro';
@@ -24,30 +24,17 @@ const L = makeLabelGetter(await getPlatformLabels());
 
 const tz = memberTimezone(member);
 const meetings = (await memberMeetings(member.id, 1, member.role === 'team')).map((m) => ({ ...m, when: formatMeetingTime(m, tz) }));
-const myFiles = await libraryFiles(member.id);
+// Files uploaded earlier, offered again in the material form.
+const earlierFiles = (await libraryFiles(member.id)).filter((f) => f.status === 'ready' || f.status === 'processing');
 // «Ուղեկիցներ»: every facilitator/team member, to write to one personally.
 // Everyone, including the signed-in member (shown without a link).
 const colleagues = await staffMembers();
 const DIRECTUS_URL = import.meta.env.DIRECTUS_URL;
-// Videos still being compressed can already be attached; they play once ready.
-const readyFiles = myFiles.filter((f) => f.status === 'ready' || f.status === 'processing');
-const KIND_LABEL: Record<string, string> = {
-  video: L('file_kind_video', 'Տեսերիզ'),
-  audio: L('file_kind_audio', 'Ձայներիզ'),
-  image: L('file_kind_image', 'Նկար'),
-  document: L('file_kind_document', 'Գրութիւն'),
-  other: L('file_kind_other', 'Ծրար'),
-};
-const fileDate = (iso: string) => {
-  const d = new Date(iso);
-  return `${d.getDate()} ${MONTH_LABELS.hyw[d.getMonth()]} ${d.getFullYear()}`;
-};
 // Error texts for the upload script, by server error code.
 const uploadErrors = {
   too_large: L('files_too_large', 'Ծրարը շատ մեծ է (առաւելագոյնը 2 GB)։'),
   type_not_allowed: L('files_type_not_allowed', 'Այս տեսակի ծրար չենք ընդունիր։'),
   upload_failed: L('files_failed', 'Ընթացքը ձախողեցաւ։ Կրկին փորձէ։'),
-  in_use: L('files_in_use', 'Այս ծրարը նիւթի մը մէջ կը գործածուի, այդ պատճառով չի կրնար ջնջուիլ։'),
 };
 
 interface Material {
@@ -55,7 +42,7 @@ interface Material {
   type: 'video' | 'audio' | 'reading' | 'reminder';
   label: string;
   url: string | null;
-  file: { id: string; filename: string; kind: string; purpose: string; review_status: string | null } | null;
+  file: { id: string; filename: string; kind: string; purpose: string; status: string; owner: number | null; allow_download: boolean; review_status: string | null } | null;
   text: string | null;
   review_status: string | null;
   week_start: string;
@@ -83,7 +70,7 @@ for (const { kind, target } of targets) {
   let materials: Material[] = [];
   try {
     const materialsRes = await adminGet(
-      `/items/materials?filter[${kind}][_eq]=${target.id}&sort=-week_start,sort,label&fields=id,type,label,url,text,review_status,file.id,file.filename,file.kind,file.purpose,file.review_status,week_start&limit=-1`
+      `/items/materials?filter[${kind}][_eq]=${target.id}&sort=-week_start,sort,label&fields=id,type,label,url,text,review_status,file.id,file.filename,file.kind,file.purpose,file.status,file.owner,file.allow_download,file.review_status,week_start&limit=-1`
     );
     materials = materialsRes.data ?? [];
   } catch (e) {
@@ -210,40 +197,9 @@ const TYPE_LABEL: Record<Material['type'], string> = {
 
     .empty-state { color: #888; font-size: 0.9rem; }
 
-    .files { margin-bottom: 2.5rem; }
-    .files-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
-    .files-head h2 { font-size: 1.1rem; font-weight: 700; }
-    .upload-btn {
-      padding: 0.5rem 1rem;
-      background: #1a1a1a;
-      color: #fff;
-      border: none;
-      border-radius: 999px;
-      font-weight: 700;
-      font-size: 0.8rem;
-      cursor: pointer;
-      font-family: inherit;
-      white-space: nowrap;
-    }
-    .upload-btn:disabled { opacity: 0.6; cursor: default; }
-    .upload-btn.secondary { background: #f1ede5; color: #1a1a1a; }
-    .files-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; justify-content: flex-end; }
     .add-form textarea { box-sizing: border-box; width: 100%; padding: 0.5rem 0.6rem; border: 1px solid #e0e0da; border-radius: 8px; font-size: 0.9rem; font-family: inherit; resize: vertical; }
-    .upload-status { margin-bottom: 0.75rem; font-size: 0.85rem; color: #555; }
-    .upload-status progress { width: 100%; height: 6px; display: block; margin-top: 0.35rem; accent-color: #7a63f5; }
-    .upload-status .error { color: #c00; }
-    .file-list { background: #fff; border: 1px solid #e9e9e4; border-radius: 12px; list-style: none; }
-    .file-list li { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.7rem 1.1rem; }
-    .file-list li + li { border-top: 1px solid #f0efe9; }
-    .file-list a { color: #4a3fcf; text-decoration: none; font-size: 0.9rem; word-break: break-word; }
-    .file-list a:hover { text-decoration: underline; }
-    .file-meta { font-size: 0.75rem; color: #9a9a94; margin-top: 0.15rem; }
     .file-status { color: #b5651d; font-size: 0.75rem; }
     .file-status.failed { color: #c00; }
-    .file-link { display: inline-flex; align-items: center; gap: 0.6rem; }
-    .file-link img { width: 44px; height: 44px; object-fit: cover; border-radius: 6px; flex-shrink: 0; background: #e9e5dc; }
-    .file-list .remove { color: #b8b8b0; background: none; border: none; cursor: pointer; font-size: 0.85rem; font-family: inherit; padding: 0; flex-shrink: 0; }
-    .file-list .remove:hover { color: #c00; }
     .source-toggle { display: flex; gap: 1rem; font-size: 0.85rem; }
     .source-toggle label { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.85rem; color: #1a1a1a; margin: 0; cursor: pointer; }
     .source-toggle input { width: auto; }
@@ -342,45 +298,7 @@ const TYPE_LABEL: Record<Material['type'], string> = {
       )}
     </section>
 
-    <section class="files" id="files" data-errors={JSON.stringify(uploadErrors)} data-max={MAX_FILE_BYTES}>
-      <div class="files-head">
-        <h2>{L('files_title', 'Իմ ծրարներս')}</h2>
-        <div class="files-actions">
-          <button type="button" class="upload-btn secondary" id="library-record-btn">🎙 {L('files_record_button', 'Ձայնագրել')}</button>
-          <button type="button" class="upload-btn" id="library-upload-btn">{L('files_upload_button', 'Ծրար բեռնել')}</button>
-        </div>
-        <input type="file" id="library-upload-input" hidden />
-      </div>
-      <div class="upload-status" id="library-upload-status" hidden>
-        <span class="label" data-uploading-text={L('files_uploading', 'Ընթացքի մէջ է…')}></span>
-        <progress max="1" value="0"></progress>
-      </div>
-      {myFiles.length === 0 ? (
-        <p class="empty-state">{L('files_empty', 'Տակաւին ծրար չունիս։ Բեռնէ տեսերիզներ, ձայներիզներ, նկարներ կամ գրութիւններ, եւ գործածէ քու նիւթերուդ մէջ։')}</p>
-      ) : (
-        <ul class="file-list">
-          {myFiles.map((f) => (
-            <li>
-              <div>
-                <a class="file-link" href={`/platform/file/${f.id}`}>
-                  {f.thumb_key && <img src={`/api/platform/files/${f.id}?thumb=1`} alt="" loading="lazy" draggable="false" />}
-                  <span>{f.filename}</span>
-                </a>
-                <div class="file-meta">
-                  {KIND_LABEL[f.kind] ?? f.kind} · {formatSize(f.size)} · {fileDate(f.date_created)}
-                  {f.status === 'processing' && <> · <span class="file-status">{L('files_processing', 'կը պատրաստուի…')}</span></>}
-                  {f.status === 'failed' && <> · <span class="file-status failed">{L('files_failed_status', 'չկրցանք կարդալ')}</span></>}
-                  {f.review_status === 'pending' && <> · <span class="file-status">{L('files_review_pending', 'կը սպասէ հաստատման')}</span></>}
-                  {f.review_status === 'rejected' && <> · <span class="file-status failed">{L('files_review_rejected', 'չհաստատուեցաւ')}</span></>}
-                </div>
-                <label class="file-dl"><input type="checkbox" class="allow-download" data-id={f.id} checked={f.allow_download} /> {L('files_allow_download', 'Մասնակիցները կրնան ներբեռնել')}</label>
-              </div>
-              <button class="remove file-remove" data-id={f.id} data-confirm-text={L('files_delete_confirm', 'Ջնջե՞լ այս ծրարը։')} type="button">{L('facilitator_remove_button', 'Remove')}</button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
+    <div id="upload-config" hidden data-errors={JSON.stringify(uploadErrors)} data-max={MAX_FILE_BYTES} data-uploading={L('files_uploading', 'Ընթացքի մէջ է…')}></div>
 
     {assignments.map((a) => (
       <div class="assignment" data-kind={a.kind} data-id={a.id}>
@@ -417,9 +335,13 @@ const TYPE_LABEL: Record<Material['type'], string> = {
             <label>{L('material_choose_file', 'Ընտրէ ծրար մը')}</label>
             <select name="file" disabled>
               <option value="">{L('material_choose_file', 'Ընտրէ ծրար մը')}</option>
-              {readyFiles.map((f) => <option value={f.id}>{f.filename}{f.status === 'processing' ? ` (${L('files_processing', 'կը պատրաստուի…')})` : ''}</option>)}
               <option value="__upload__">+ {L('material_upload_new', 'Նոր ծրար բեռնել')}</option>
               <option value="__record__">+ 🎙 {L('material_record_new', 'Ձայնագրել')}</option>
+              {earlierFiles.length > 0 && (
+                <optgroup label={L('material_earlier_files', 'Նախապէս բեռնուած ծրարներ')}>
+                  {earlierFiles.map((f) => <option value={f.id}>{f.filename}{f.status === 'processing' ? ` (${L('files_processing', 'կը պատրաստուի…')})` : ''}</option>)}
+                </optgroup>
+              )}
             </select>
           </div>
           <div class="full source-text" hidden>
@@ -454,6 +376,11 @@ const TYPE_LABEL: Record<Material['type'], string> = {
                                 {!m.file && !m.text && m.review_status === 'rejected' && <span class="file-status failed">{L('material_link_rejected', 'Յղումը չհաստատուեցաւ — մասնակիցները չեն տեսներ')}</span>}
                                 {m.file?.review_status === 'pending' && <span class="file-status">{L('material_review_pending', 'Մասնակիցները պիտի տեսնեն հաստատուելէն ետք')}</span>}
                                 {m.file?.review_status === 'rejected' && <span class="file-status failed">{L('material_review_rejected', 'Ծրարը չհաստատուեցաւ — մասնակիցները չեն տեսներ')}</span>}
+                                {m.file?.status === 'processing' && <span class="file-status">{L('files_processing', 'կը պատրաստուի…')}</span>}
+                                {m.file?.status === 'failed' && <span class="file-status failed">{L('files_failed_status', 'չկրցանք կարդալ')}</span>}
+                                {m.file && m.file.owner === member.id && (
+                                  <label class="file-dl"><input type="checkbox" class="allow-download" data-id={m.file.id} checked={m.file.allow_download} /> {L('files_allow_download', 'Մասնակիցները կրնան ներբեռնել')}</label>
+                                )}
                                 {(() => {
                                   const st = materialStats(a, m);
                                   if (st.total === 0) return null;
@@ -534,78 +461,27 @@ const TYPE_LABEL: Record<Material['type'], string> = {
     import { uploadFile, UploadError } from '../../../lib/client/upload';
     import { recordAudio } from '../../../lib/client/recorder';
 
-    const filesSection = document.getElementById('files')!;
-    const uploadErrors: Record<string, string> = JSON.parse(filesSection.dataset.errors ?? '{}');
-    const maxBytes = Number(filesSection.dataset.max);
+    const config = document.getElementById('upload-config')!;
+    const uploadErrors: Record<string, string> = JSON.parse(config.dataset.errors ?? '{}');
+    const maxBytes = Number(config.dataset.max);
     const errorText = (e: unknown) => uploadErrors[e instanceof UploadError ? e.code : 'upload_failed'] ?? uploadErrors.upload_failed;
 
-    // Picks a file and uploads it, reporting progress; resolves to the new
-    // file's id, or null if cancelled/failed (after showing why).
-    async function uploadOne(file: File, onProgress: (f: number, name: string) => void, onError: (msg: string) => void) {
-      if (file.size > maxBytes) {
-        onError(uploadErrors.too_large);
-        return null;
-      }
-      window.onbeforeunload = () => true; // don't lose a long upload by navigating away
-      try {
-        return await uploadFile(file, (f) => onProgress(f, file.name));
-      } catch (e) {
-        onError(errorText(e));
-        return null;
-      } finally {
-        window.onbeforeunload = null;
-      }
-    }
-
-    // Picks a file (or, with record=true, records one) and uploads it into the
-    // library; resolves to the new file's id and name, or null.
-    function pickAndUpload(
-      onProgress: (f: number, name: string) => void,
-      onError: (msg: string) => void,
-      record = false
-    ): Promise<{ id: string; name: string } | null> {
+    // Opens the file picker (or, with record=true, the recorder).
+    function pickFile(record: boolean): Promise<File | null> {
+      if (record) return recordAudio().then((f) => f ?? null);
       return new Promise((resolve) => {
-        const go = async (file: File | null | undefined) => {
-          if (!file) return resolve(null);
-          const id = await uploadOne(file, onProgress, onError);
-          resolve(id ? { id, name: file.name } : null);
-        };
-        if (record) return void recordAudio().then(go);
         const input = document.createElement('input');
         input.type = 'file';
-        input.onchange = () => go(input.files?.[0]);
+        input.onchange = () => resolve(input.files?.[0] ?? null);
+        input.oncancel = () => resolve(null);
         input.click();
       });
     }
 
-    // "Իմ ծրարներս": upload into the library.
-    const libraryBtn = document.getElementById('library-upload-btn') as HTMLButtonElement;
-    const libraryStatus = document.getElementById('library-upload-status')!;
-    const libraryLabel = libraryStatus.querySelector<HTMLElement>('.label')!;
-    const libraryBar = libraryStatus.querySelector('progress')!;
-    const libraryRecordBtn = document.getElementById('library-record-btn') as HTMLButtonElement;
-    const libraryAdd = async (record: boolean) => {
-      libraryBtn.disabled = libraryRecordBtn.disabled = true;
-      const done = await pickAndUpload(
-        (f, name) => {
-          libraryStatus.hidden = false;
-          libraryLabel.className = 'label';
-          libraryLabel.textContent = `${libraryLabel.dataset.uploadingText} ${name} — ${Math.round(f * 100)}%`;
-          libraryBar.value = f;
-        },
-        (msg) => {
-          libraryStatus.hidden = false;
-          libraryLabel.className = 'label error';
-          libraryLabel.textContent = msg;
-          libraryBar.value = 0;
-        },
-        record
-      );
-      libraryBtn.disabled = libraryRecordBtn.disabled = false;
-      if (done) window.location.reload();
-    };
-    libraryBtn.addEventListener('click', () => libraryAdd(false));
-    libraryRecordBtn.addEventListener('click', () => libraryAdd(true));
+    // A new file waits here until its form is sent: it is uploaded together
+    // with its material, never on its own. `id` is set once uploaded, so a
+    // retry after a failed save doesn't upload it again.
+    const chosen = new Map<HTMLFormElement, { file: File; id?: string }>();
 
     document.querySelectorAll<HTMLInputElement>('.allow-download').forEach((box) => {
       box.addEventListener('change', async () => {
@@ -620,19 +496,7 @@ const TYPE_LABEL: Record<Material['type'], string> = {
       });
     });
 
-    document.querySelectorAll<HTMLButtonElement>('.file-remove').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        if (!confirm(btn.dataset.confirmText ?? 'Remove?')) return;
-        btn.disabled = true;
-        const res = await fetch(`/api/platform/files/${btn.dataset.id}`, { method: 'DELETE' }).catch(() => null);
-        if (res?.ok) return window.location.reload();
-        const data = await res?.json().catch(() => ({}));
-        alert(uploadErrors[data?.error] ?? uploadErrors.upload_failed);
-        btn.disabled = false;
-      });
-    });
-
-    // Material form: a link, or a file from the library (or a new upload).
+    // Material form: a link, or a file (new or uploaded earlier), or a text.
     document.querySelectorAll<HTMLFormElement>('.add-form').forEach((form) => {
       const urlBox = form.querySelector<HTMLElement>('.source-url')!;
       const fileBox = form.querySelector<HTMLElement>('.source-file')!;
@@ -674,34 +538,18 @@ const TYPE_LABEL: Record<Material['type'], string> = {
       });
       fileSelect.addEventListener('change', async () => {
         if (fileSelect.value !== '__upload__' && fileSelect.value !== '__record__') return;
-        const record = fileSelect.value === '__record__';
+        const file = await pickFile(fileSelect.value === '__record__');
         fileSelect.value = '';
-        const submitBtn = form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
-        submitBtn.disabled = true;
-        const done = await pickAndUpload(
-          (f, n) => {
-            formError.hidden = false;
-            formError.style.color = '#555';
-            formError.textContent = `${libraryLabel.dataset.uploadingText} ${n} — ${Math.round(f * 100)}%`;
-          },
-          (msg) => {
-            formError.hidden = false;
-            formError.style.color = '';
-            formError.textContent = msg;
-          },
-          record
-        );
-        submitBtn.disabled = false;
-        if (!done) return;
-        const { id, name } = done;
-        formError.hidden = true;
-        formError.style.color = '';
-        // Offer the new file in every form on the page, selected in this one.
-        document.querySelectorAll<HTMLSelectElement>('select[name="file"]').forEach((sel) => {
-          const opt = new Option(name, id);
-          sel.insertBefore(opt, sel.querySelector('option[value="__upload__"]'));
-        });
-        fileSelect.value = id;
+        if (!file) return;
+        formError.hidden = file.size <= maxBytes;
+        if (file.size > maxBytes) {
+          formError.textContent = uploadErrors.too_large;
+          return;
+        }
+        chosen.set(form, { file });
+        fileSelect.querySelector('option[value="__new__"]')?.remove();
+        fileSelect.add(new Option(file.name, '__new__'), 1);
+        fileSelect.value = '__new__';
       });
     });
 
@@ -722,11 +570,40 @@ const TYPE_LABEL: Record<Material['type'], string> = {
           label: fd.get('label'),
         };
         const source = fd.get('source');
+        const picked = source === 'file' && fd.get('file') === '__new__' ? chosen.get(form) : undefined;
         if (source === 'file') payload.file = fd.get('file');
         else if (source === 'text') payload.text = fd.get('text');
         else payload.url = fd.get('url');
         if (kind === 'workshop') payload.workshop = id;
         else payload.cloud = id;
+
+        if (picked) {
+          const fileSelect = form.querySelector<HTMLSelectElement>('select[name="file"]')!;
+          if (!picked.id) {
+            fileSelect.disabled = true;
+            window.onbeforeunload = () => true; // don't lose a long upload by navigating away
+            errorEl.style.color = '#555';
+            errorEl.hidden = false;
+            try {
+              picked.id = await uploadFile(
+                picked.file,
+                (f) => (errorEl.textContent = `${config.dataset.uploading} ${picked.file.name} — ${Math.round(f * 100)}%`),
+                'library',
+                kind === 'workshop' ? { workshop: id } : { cloud: id }
+              );
+              errorEl.hidden = true;
+            } catch (err) {
+              errorEl.textContent = errorText(err);
+              submitBtn.disabled = false;
+              return;
+            } finally {
+              errorEl.style.color = '';
+              window.onbeforeunload = null;
+              fileSelect.disabled = false;
+            }
+          }
+          payload.file = picked.id;
+        }
 
         try {
           const res = await fetch('/api/platform/materials', {
