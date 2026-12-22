@@ -1,0 +1,53 @@
+---
+// «3/8 բացած են»: who of a group opened a material and, for video/audio,
+// how far they got. Opens to the list of names.
+import { displayName } from '../lib/platformAuth';
+import { percentReached, type MaterialView } from '../lib/materialViews';
+import { getPlatformLabels, makeLabelGetter } from '../lib/platformLabels';
+
+interface Props {
+  material: { id: number; file: { kind: string } | null };
+  participants: Array<{ id: number; full_name: string; armenian_name: string | null }>;
+  views: MaterialView[];
+}
+const { material, participants, views } = Astro.props;
+const L = makeLabelGetter(await getPlatformLabels());
+
+const isMedia = material.file?.kind === 'video' || material.file?.kind === 'audio';
+const rows = participants.map((p) => {
+  const view = views.find((x) => x.material === material.id && x.member === p.id) ?? null;
+  return { name: displayName(p), view, pct: view && isMedia ? percentReached(view) : null };
+});
+const opened = rows.filter((r) => r.view).length;
+const pcts = rows.map((r) => r.pct).filter((x): x is number => x !== null);
+const avg = pcts.length ? Math.round(pcts.reduce((x, y) => x + y, 0) / pcts.length) : null;
+---
+
+{rows.length > 0 && (
+  <details class="stats">
+    <summary>
+      {opened}/{rows.length} {L('metrics_opened_by', 'բացած են')}
+      {avg !== null && <> · {L('metrics_avg', 'միջին')} {avg}%</>}
+    </summary>
+    <ul>
+      {rows.map((r) => (
+        <li>
+          <span>{r.name}</span>
+          <span class="stat-val">
+            {!r.view
+              ? L('metrics_not_opened', 'Չէ բացած')
+              : `${r.view.completed_at ? L('material_completed', 'Աւարտած') : r.pct !== null ? `${r.pct}%` : L('material_opened', 'Բացուած')} · ${r.view.opens} ${L('metrics_times', 'անգամ')}`}
+          </span>
+        </li>
+      ))}
+    </ul>
+  </details>
+)}
+
+<style>
+  .stats { font-size: 0.75rem; color: #797970; }
+  .stats summary { cursor: pointer; }
+  .stats ul { list-style: none; margin: 0.4rem 0 0.2rem; padding-left: 0.9rem; display: flex; flex-direction: column; gap: 0.2rem; }
+  .stats li { display: flex; justify-content: space-between; gap: 1rem; }
+  .stats .stat-val { color: #555; white-space: nowrap; }
+</style>
