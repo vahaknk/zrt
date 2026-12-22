@@ -1,3 +1,4 @@
+import { definiteName } from './text';
 import { adminGet, adminPatch, adminPost } from './directusAdmin';
 import { displayName } from './platformAuth';
 import { sendEmail } from './email';
@@ -266,7 +267,8 @@ export function notificationHref(n: PlatformNotification): string {
 
 // The sentence shown for a notification, from editable label templates.
 export function notificationText(n: PlatformNotification, L: (key: string, fallback: string) => string): string {
-  const name = n.actor ? displayName(n.actor) : '';
+  // Always the subject of the sentence, hence the article.
+  const name = n.actor ? definiteName(displayName(n.actor)) : '';
   const group = (g: { workshop: { name: string } | null; cloud: { name: string } | null } | null) =>
     g?.workshop?.name ?? g?.cloud?.name ?? '';
   const fill = (tpl: string, vars: Record<string, string>) => tpl.replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? '');

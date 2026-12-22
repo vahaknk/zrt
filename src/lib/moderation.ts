@@ -2,6 +2,7 @@ import { adminGet, adminPatch } from './directusAdmin';
 import { displayName, type Member } from './platformAuth';
 import { sendEmail } from './email';
 import { notify, groupStudentIds } from './notifications';
+import { definiteName } from './text';
 import { formatSize, type PlatformFile } from './platformFiles';
 
 // Facilitators' library uploads and written (text) materials are reviewed
@@ -34,7 +35,7 @@ export async function requestReview(
 ): Promise<void> {
   const mods = await moderators();
   await notify(mods.map((m) => m.id), 'file_review', { actor: uploader.id, file: file.id });
-  const who = displayName(uploader);
+  const who = definiteName(displayName(uploader));
   for (const m of mods) {
     if (!m.email) continue;
     const html = `<p>Բարե՛ւ ${esc(displayName(m))},</p>
@@ -56,7 +57,7 @@ export async function requestMaterialReview(
 ): Promise<void> {
   const mods = await moderators();
   await notify(mods.map((m) => m.id), 'material_review', { actor: author.id, material: material.id });
-  const who = displayName(author);
+  const who = definiteName(displayName(author));
   const body = material.text ?? material.url ?? '';
   const excerpt = body.length > 400 ? `${body.slice(0, 400)}…` : body;
   const what = material.text ? 'նոր գրութիւն մը' : 'նոր յղում մը';

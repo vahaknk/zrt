@@ -37,3 +37,14 @@ export function decodeHtml(str: string): string {
     .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
     .replace(/&([a-zA-Z]+);/g, (m, name) => ENTITIES[name] ?? m);
 }
+// A name as the subject of an Armenian sentence, with its definite article:
+// Հրանդ → Հրանդը, Ալիսիա → Ալիսիան. A silent final յ gives way to the ն
+// (Նարոյ → Նարոն); «ու» is a vowel, but «իւ» and «եւ» end in a v sound
+// (Ազնիւը, Արեւը). Names in Latin letters take a hyphen: Sarin-ը.
+export function definiteName(name: string): string {
+  const s = name.trim();
+  if (/[a-zà-ÿ]$/i.test(s)) return `${s}-${/[aeiouyà-æè-ïò-öù-ü]$/i.test(s) ? 'ն' : 'ը'}`;
+  if (!/[ա-ֆև]$/i.test(s)) return s;
+  if (/[ա-ֆ]{2}[աո]յ$/i.test(s)) return `${s.slice(0, -1)}ն`;
+  return s + (/([աեէըիոօ]|ու)$/i.test(s) ? 'ն' : 'ը');
+}
