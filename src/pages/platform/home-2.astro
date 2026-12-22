@@ -6,6 +6,7 @@ import '@fontsource/noto-sans-armenian/400.css';
 import '@fontsource/noto-sans-armenian/700.css';
 import '@fontsource/noto-sans/400.css';
 import '@fontsource/noto-sans/700.css';
+import '../../styles/room.css';
 import PlatformLayout from '../../layouts/PlatformLayout.astro';
 import { requireMember, memberTimezone, displayName, memberGroups } from '../../lib/platformAuth';
 import { getPlatformLabels, makeLabelGetter } from '../../lib/platformLabels';
@@ -42,7 +43,7 @@ const noteFor = (s: (typeof sessions)[number]) =>
       : null;
 ---
 
-<PlatformLayout title="Zartsants Platform" member={member}>
+<PlatformLayout title="Zartsants Platform" member={member} room>
   <div class="room">
     <h1>{greetBefore}<strong>{displayName(member)}</strong>{greetAfter}</h1>
 
@@ -70,7 +71,7 @@ const noteFor = (s: (typeof sessions)[number]) =>
                 return (
                   <a
                     class:list={['session', s.kind, { cancelled: s.cancelled }]}
-                    href={s.cancelled ? undefined : s.href}
+                    href={s.cancelled ? undefined : s.href.replace('/platform/library/', '/platform/library-2/')}
                     title={[s.label, note].filter(Boolean).join(' — ')}
                     data-start={s.startIso}
                     data-end={s.endIso}
@@ -106,7 +107,7 @@ const noteFor = (s: (typeof sessions)[number]) =>
 
     <div class="floor">
       <img class="dancer" src="/home-room/dancer.webp" alt="" />
-      <a class="library" href="/platform/library">
+      <a class="library" href="/platform/library-2">
         <span>{L('dashboard_tile_library', 'Գրադարանս')}</span>
         <img src="/home-room/library.webp" alt="" />
       </a>
@@ -229,26 +230,6 @@ const noteFor = (s: (typeof sessions)[number]) =>
 </style>
 
 <style is:global>
-  /* This page only: the design's header and paper-yellow wall, over
-     PlatformLayout's. */
-  :root:has(.room), :root:has(.room) body { background: #feeebb; }
-  :root:has(.room) body { background: #feeebb url('/home-room/background.webp') center top / cover no-repeat; font-family: 'Noto Sans Armenian', 'Noto Sans', sans-serif; }
-  :root:has(.room) .topbar { position: relative; z-index: 2; background: #f9e8b6; border: 0; padding: 0 2rem 0 3.6rem; min-height: 56px; flex-wrap: nowrap; }
-  :root:has(.room) .topbar .brand { align-self: flex-start; align-items: flex-start; height: 56px; }
-  :root:has(.room) .topbar .brand img { height: clamp(100px, 8.2vw, 158px); margin-top: 0.9rem; }
-  :root:has(.room) .topbar .nav a { color: #010200; font-weight: 400; border: 0; }
-  :root:has(.room) .topbar .nav a:hover { text-decoration: underline; }
-  :root:has(.room) .topbar .nav a:first-child { font-weight: 700; }
-  :root:has(.room) .topbar .who, :root:has(.room) .topbar .who .logout { color: #010200; }
-  :root:has(.room) .topbar .who .name { display: none; }
-  :root:has(.room) .site-footer { margin-top: 0; border-top: 0; background: #f9e8b6; padding: 1rem; }
-  :root:has(.room) .site-footer .links a { color: #4b4433; }
-  @media (max-width: 640px) {
-    :root:has(.room) .topbar { flex-wrap: wrap; padding: 0.5rem 1rem 0; }
-    :root:has(.room) .topbar .brand { height: auto; }
-    :root:has(.room) .topbar .brand img { height: 64px; margin: 0; }
-  }
-
   /* Sessions are moved and copied by the script below. */
   .room .session { position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 2px 0; overflow: hidden; font-size: var(--text); line-height: 1.2; color: #010200; text-decoration: none; background: url('/home-room/session-workshop.webp') center / 100% 100% no-repeat; }
   .room .session.cloud { background-image: url('/home-room/session-cloud.webp'); }

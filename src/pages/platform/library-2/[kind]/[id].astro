@@ -1,0 +1,268 @@
+---
+// A workshop's or cloud's own page in the illustrated design (see home-2),
+// for the team and facilitators to look at before it replaces the current ones.
+import '@fontsource/noto-sans-armenian/400.css';
+import '@fontsource/noto-sans-armenian/600.css';
+import '@fontsource/noto-sans-armenian/700.css';
+import '@fontsource/noto-sans/400.css';
+import '@fontsource/noto-sans/700.css';
+import '../../../../styles/room.css';
+import PlatformLayout from '../../../../layouts/PlatformLayout.astro';
+import ScheduleLines from '../../../../components/ScheduleLines.astro';
+import SubmissionComposer from '../../../../components/SubmissionComposer.astro';
+import SubmissionList from '../../../../components/SubmissionList.astro';
+import { requireMember, displayName, isWebUrl, memberTimezone } from '../../../../lib/platformAuth';
+import { loadGroup, type GroupMaterial } from '../../../../lib/groupPage';
+import { asset } from '../../../../lib/asset';
+import { ymd } from '../../../../lib/weekSchedule';
+import { MONTH_LABELS } from '../../../../lib/minorFormContent';
+import { getPlatformLabels, makeLabelGetter } from '../../../../lib/platformLabels';
+
+const { kind } = Astro.params;
+if (kind !== 'workshop' && kind !== 'cloud') return Astro.redirect('/platform/library-2');
+const id = Number(Astro.params.id);
+
+const member = await requireMember(Astro.request);
+if (!member) return Astro.redirect(`/platform/login?next=${encodeURIComponent(Astro.url.pathname)}`);
+if (member.role === 'student') return Astro.redirect(`/platform/library/${kind}/${id}`);
+const group = await loadGroup(member, kind, id);
+if (!group) return Astro.redirect('/platform/library-2');
+
+const L = makeLabelGetter(await getPlatformLabels());
+const months = MONTH_LABELS.hyw;
+
+// A material belongs to the 7 days from its week_start (any weekday). Until they
+// are over it is what we're doing; after that, what we did.
+const today = new Date();
+const sixDaysAgo = ymd(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 6));
+const byWeek = (items: GroupMaterial[]) => {
+  const weeks = new Map<string, GroupMaterial[]>();
+  for (const m of items) weeks.set(m.week_start, [...(weeks.get(m.week_start) ?? []), m]);
+  return [...weeks.entries()];
+};
+const now = group.materials.filter((m) => m.week_start.slice(0, 10) >= sixDaysAgo);
+const before = group.materials.filter((m) => m.week_start.slice(0, 10) < sixDaysAgo);
+const panels = [
+  { key: 'now', title: L('room_doing', 'Ի՞նչ կ՚ընենք'), items: now, empty: L('room_doing_empty', 'Այս շաբթուան համար տակաւին նիւթ չկայ։') },
+  { key: 'before', title: L('room_did', 'Ինչե՞ր ըրինք'), items: before, empty: L('room_did_empty', 'Տակաւին նախորդ նիւթեր չկան։') },
+];
+
+function weekText(weekStart: string): string {
+  const d = new Date(`${weekStart.slice(0, 10)}T00:00:00`);
+  const end = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 6);
+  return `${months[d.getMonth()]} ${d.getDate()} – ${months[end.getMonth()]} ${end.getDate()}`;
+}
+const typeText: Record<GroupMaterial['type'], string> = {
+  video: L('material_type_video', 'Video'),
+  audio: L('material_type_audio', 'Audio'),
+  reading: L('material_type_reading', 'Reading'),
+  reminder: L('material_type_reminder', 'Յիշեցում'),
+};
+const progressText = (m: GroupMaterial) => {
+  const p = group.progress.get(m.id);
+  if (p === undefined) return null;
+  return p === 'completed' ? L('material_completed', 'Աւարտած') : p === 'opened' ? L('material_opened', 'Բացուած') : `${p}%`;
+};
+const inPage = (m: GroupMaterial) => !!(m.file || m.text);
+const link = (m: GroupMaterial) => (inPage(m) ? `/platform/view/${m.id}` : isWebUrl(m.url) ? `/api/platform/materials/${m.id}/open` : undefined);
+---
+
+<PlatformLayout title={`Zartsants Platform — ${group.name}`} member={member} room>
+  <div class="room inner">
+    <header>
+      <img class="drawing" src={group.image ?? (kind === 'workshop' ? '/home-room/lamp.webp' : '/home-room/cloud.webp')} alt="" onerror={group.original ? `this.onerror=null;this.src='${group.original}'` : undefined} />
+      <a class="kind" href="/platform/library-2">
+        <img class={kind} src={kind === 'workshop' ? '/home-room/lamp.webp' : '/home-room/cloud.webp'} alt="" />
+        <span>{kind === 'workshop' ? L('room_workshop', 'Աշխատանոցս') : L('room_cloud', 'Ամպս')}</span>
+      </a>
+      <h1>{group.name}</h1>
+      {group.subtitle && <p class="subtitle">{group.subtitle}</p>}
+      <p class="schedule"><ScheduleLines group={group} /></p>
+      {isWebUrl(group.zoom) && (
+        <a class="join" href={group.zoom} target="_blank" rel="noopener">
+          <svg viewBox="2 6 20 12" fill="currentColor" aria-hidden="true"><rect x="2" y="6" width="13.5" height="12" rx="3"/><path d="M17 10.2 21 7.4a.6.6 0 0 1 1 .5v8.2a.6.6 0 0 1-1 .5L17 13.8Z"/></svg>
+          {L('room_join', 'Հանդիպումին միանալ')}
+        </a>
+      )}
+    </header>
+
+    <section class="card about">
+      <h2>{L('room_about', 'Ծրագիրին մասին՝')}</h2>
+      {group.about && <p>{group.about}</p>}
+      <img src="/home-room/laptop.webp" alt="" />
+    </section>
+
+    <section class="card">
+      <h2>{L('room_facilitators', 'Ուղեկից՝')}</h2>
+      {group.facilitators.length === 0 ? (
+        <p class="none">{L('detail_facilitators_empty', 'Not assigned yet.')}</p>
+      ) : (
+        <ul class="guides">
+          {group.facilitators.map((f) => {
+            const Tag = group.canSubmit ? 'a' : 'span';
+            return (
+              <li>
+                <Tag class="guide" href={group.canSubmit ? `/platform/message/${f.id}?${kind}=${id}` : undefined} title={group.canSubmit ? L('message_write_to', 'Նամակ գրել') : undefined}>
+                  {f.image ? <img src={`${asset(import.meta.env.DIRECTUS_URL, f.image)}?width=280&height=280&fit=cover&format=webp`} alt="" /> : <span class="initial" aria-hidden="true">{displayName(f).trim().charAt(0)}</span>}
+                  <strong>{group.canSubmit && '✉ '}{displayName(f)}</strong>
+                </Tag>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+
+    <section class="card">
+      <h2>{L('room_group', 'Խումբ՝')}</h2>
+      <span class="count">{group.participants.length}</span>
+      {group.participants.length === 0 ? (
+        <p class="none">{L('detail_participants_empty', 'Տակաւին մասնակիցներ չկան։')}</p>
+      ) : (
+        <ul class="people">
+          {group.participants.map((p) => (
+            <li>
+              {group.canMessage && p.role === 'student' ? (
+                <a href={`/platform/message/${p.id}?${kind}=${id}`} title={L('message_write_to', 'Նամակ գրել')}>{displayName(p)}</a>
+              ) : (
+                <span>{displayName(p)}</span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+
+    <div class="panels">
+      {panels.map(({ key, title, items, empty }) => (
+        <details class={`card ${key}`} name="room">
+          <summary><h2>{title}</h2></summary>
+          <div class="inside">
+            {items.length === 0 && <p class="none">{empty}</p>}
+            {byWeek(items).map(([week, list]) => (
+              <div class="week">
+                <h3>{weekText(week)}</h3>
+                <ul>
+                  {list.map((m) => (
+                    <li>
+                      <span class="type">{typeText[m.type]}</span>
+                      <a href={link(m)} target={inPage(m) ? undefined : '_blank'} rel="noopener">{m.label}</a>
+                      {progressText(m) && <span class="progress">✓ {progressText(m)}</span>}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </details>
+      ))}
+
+      {group.canSubmit ? (
+        <details class="card share" name="room" id="submissions">
+          <summary><h2>{L('room_share', 'Ծրար մը կ՚ուզեմ բաժնել')}</h2><img src="/home-room/upload.webp" alt="" /></summary>
+          <div class="inside">
+            <SubmissionComposer
+              endpoint="/api/platform/submissions"
+              purpose="submission"
+              textField="note"
+              extra={{ [kind]: id }}
+              placeholder={L('submission_note_placeholder', 'Գրութիւն (ըստ ընտրութեան)')}
+              submitLabel={L('submission_send', 'Ղրկել')}
+            />
+            <div class="sent">
+              <SubmissionList submissions={group.submissions} showAuthor={false} timezone={memberTimezone(member)} emptyText={L('submissions_empty', 'Տակաւին աշխատանք չես ղրկած։')} />
+            </div>
+          </div>
+        </details>
+      ) : (
+        <a class="card share" href="/platform/facilitator"><h2>{L('room_share', 'Ծրար մը կ՚ուզեմ բաժնել')}</h2><img src="/home-room/upload.webp" alt="" /></a>
+      )}
+    </div>
+  </div>
+</PlatformLayout>
+
+<style>
+  .room {
+    /* One design pixel; the text stays readable on small windows. */
+    --u: clamp(0.72px, 100vw / 1920, 1.15px);
+    font-family: 'Noto Sans Armenian', 'Noto Sans', sans-serif;
+    color: #010200;
+    display: flex; flex-direction: column; align-items: center; gap: calc(29 * var(--u));
+    padding: calc(40 * var(--u)) 1rem calc(110 * var(--u));
+  }
+  .room *, .room *::before { box-sizing: border-box; }
+  h1, h2, h3, p, ul { margin: 0; padding: 0; }
+  ul { list-style: none; }
+  header { display: flex; flex-direction: column; align-items: center; text-align: center; max-width: 100%; }
+  .drawing { height: calc(345 * var(--u)); width: calc(520 * var(--u)); max-width: 100%; object-fit: contain; }
+  .kind { display: flex; align-items: flex-end; gap: calc(8 * var(--u)); margin-top: calc(6 * var(--u)); color: inherit; text-decoration: none; font-size: calc(33 * var(--u)); }
+  .kind span { border-bottom: 1px solid #010200; line-height: 1.5; }
+  .kind .workshop { width: calc(70 * var(--u)); margin-right: calc(-14 * var(--u)); }
+  .kind .cloud { width: calc(77 * var(--u)); }
+  .kind:hover span { border-bottom-width: 2px; }
+  h1 { font-size: calc(50 * var(--u)); line-height: 1.25; font-weight: 700; margin-top: calc(12 * var(--u)); text-wrap: balance; }
+  .subtitle { font-size: calc(31 * var(--u)); line-height: 1.45; max-width: calc(420 * var(--u)); text-wrap: balance; white-space: pre-line; }
+  .schedule { font-size: calc(23.5 * var(--u)); line-height: 1.25; margin-top: calc(14 * var(--u)); }
+  .join { display: inline-flex; align-items: center; gap: calc(16 * var(--u)); margin-top: calc(20 * var(--u)); min-height: max(44px, 58 * var(--u)); padding: 0 calc(20 * var(--u)) 0 calc(17 * var(--u)); border-radius: 99px; background: #0b5cff; color: #fff; text-decoration: none; font-size: calc(25 * var(--u)); }
+  .join svg { width: calc(37 * var(--u)); }
+  .join:hover { background: #0047d6; }
+
+  .card { position: relative; width: min(100%, 902 * var(--u)); background: #fff; border-radius: calc(50 * var(--u)); padding: calc(8 * var(--u)) calc(35 * var(--u)) calc(14 * var(--u)); text-align: center; }
+  h2 { font-size: calc(27 * var(--u)); line-height: 1.4; font-weight: 600; }
+  .none { font-size: max(14px, 21 * var(--u)); color: #5d5747; padding: calc(12 * var(--u)) 0; }
+  .about { width: min(100%, 630 * var(--u)); padding-bottom: 0; overflow: hidden; }
+  .about p { font-size: max(15px, 22 * var(--u)); line-height: 1.6; text-align: left; white-space: pre-line; margin: calc(8 * var(--u)) 0 calc(20 * var(--u)); }
+  .about img { display: block; width: calc(263 * var(--u)); margin: calc(10 * var(--u)) auto calc(-46 * var(--u)); }
+
+  .guides { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(12 * var(--u)) calc(30 * var(--u)); }
+  .guide { display: flex; align-items: center; gap: calc(12 * var(--u)); color: inherit; text-decoration: none; text-align: left; }
+  .guide img, .guide .initial { width: calc(136 * var(--u)); height: calc(136 * var(--u)); border-radius: 50%; object-fit: cover; flex-shrink: 0; background: #feeebb; }
+  .guide .initial { display: grid; place-items: center; font-size: calc(54 * var(--u)); font-weight: 700; }
+  .guide strong { font-size: calc(27 * var(--u)); font-weight: 600; }
+  a.guide:hover strong { text-decoration: underline; }
+
+  .count { position: absolute; right: calc(20 * var(--u)); top: calc(7 * var(--u)); min-width: calc(34 * var(--u)); height: calc(34 * var(--u)); padding: 0 calc(8 * var(--u)); display: grid; place-items: center; border-radius: 99px; background: #feeebb; font-size: calc(24 * var(--u)); font-weight: 600; }
+  .people { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(12 * var(--u)) calc(20 * var(--u)); padding: calc(14 * var(--u)) 0 calc(12 * var(--u)); }
+  .people a, .people span { display: block; background: #feeebb; border-radius: calc(12 * var(--u)); padding: calc(2 * var(--u)) calc(9 * var(--u)); font-size: calc(28 * var(--u)); line-height: 1.5; color: inherit; text-decoration: none; }
+  .people a:hover { background: #fbe08e; }
+
+  /* What we do · share a file, and what we did beneath. An open one takes the full width. */
+  .panels { width: min(100%, 928 * var(--u)); display: grid; grid-template-columns: 1fr 1fr; gap: calc(29 * var(--u)) calc(20 * var(--u)); }
+  .panels .card { width: 100%; }
+  .panels details.card { padding: 0; }
+  .panels .now { order: 1; }
+  .panels .share { order: 2; }
+  .panels .before { order: 3; grid-column: 1 / -1; width: min(100%, 622 * var(--u)); justify-self: center; }
+  .panels details[open] { grid-column: 1 / -1; width: 100%; }
+  summary, a.share { display: flex; align-items: center; justify-content: center; min-height: calc(136 * var(--u)); padding: calc(10 * var(--u)) calc(24 * var(--u)); cursor: pointer; list-style: none; color: inherit; text-decoration: none; }
+  summary { border-radius: inherit; }
+  summary::-webkit-details-marker { display: none; }
+  .before summary { min-height: calc(87 * var(--u)); }
+  details[open] > summary { min-height: calc(87 * var(--u)); }
+  summary:hover h2, a.share:hover h2 { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 0.2em; }
+  .share h2 { flex: 1; max-width: calc(270 * var(--u)); margin: 0 auto; text-wrap: balance; }
+  .share img { width: calc(118 * var(--u)); flex-shrink: 0; }
+  details[open].share img { width: calc(70 * var(--u)); }
+  .inside { padding: 0 calc(45 * var(--u)) calc(40 * var(--u)); text-align: left; }
+  .inside .none { text-align: center; }
+  .week + .week { margin-top: 1.5rem; }
+  h3 { font-size: max(13px, 19 * var(--u)); font-weight: 700; color: #5d5747; margin-bottom: 0.4rem; }
+  .week li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 0.8rem; padding: 0.55rem 0; border-top: 1px solid #f3e3b4; font-size: max(15px, 22 * var(--u)); }
+  .week li a { flex: 1 1 12rem; color: #010200; font-weight: 600; overflow-wrap: anywhere; }
+  .week li a:not([href]) { text-decoration: none; }
+  .week .type { background: #feeebb; border-radius: 8px; padding: 0.1rem 0.5rem; font-size: 0.8em; }
+  .week .progress { color: #24783d; font-size: 0.85em; white-space: nowrap; }
+  .sent { margin-top: 1.25rem; }
+
+  a:focus-visible, summary:focus-visible { outline: 3px solid #6b5ce6; outline-offset: 3px; }
+
+  @media (max-width: 640px) {
+    .room { --u: 0.76px; padding-top: 1.25rem; gap: 1rem; }
+    .drawing { height: 210px; }
+    .card { border-radius: 30px; padding-inline: 1rem; }
+    .guides { flex-direction: column; align-items: flex-start; width: max-content; max-width: 100%; margin: 0 auto; }
+    .panels { grid-template-columns: 1fr; gap: 1rem; }
+    .panels .before { width: 100%; }
+    .inside { padding: 0 1.1rem 1.5rem; }
+  }
+</style>

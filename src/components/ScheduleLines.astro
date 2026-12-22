@@ -1,0 +1,61 @@
+---
+// A group's weekly times, one line per time, in the member's registered
+// timezone (<body data-tz>) or the browser's own when none is on file.
+import { CALENDAR_WEEKDAYS } from '../lib/minorFormContent';
+import type { GroupCard } from '../lib/groupPage';
+
+interface Props {
+  group: GroupCard;
+  short?: boolean;
+}
+const { group, short = false } = Astro.props;
+const DAYS = ['Երկուշաբթի', 'Երեքշաբթի', 'Չորեքշաբթի', 'Հինգշաբթի', 'Ուրբաթ', 'Շաբաթ', 'Կիրակի'];
+---
+
+{group.schedule && (
+  <span class="times" data-times={JSON.stringify(group.times)} data-days={JSON.stringify(short ? CALENDAR_WEEKDAYS.hyw : DAYS)} data-join={short ? ', ' : ' եւ '} data-short={short ? '' : undefined}>{group.schedule}</span>
+)}
+
+<script>
+  const tz = document.body.dataset.tz || undefined;
+  const options: Intl.DateTimeFormatOptions = { weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' };
+  let fmt: Intl.DateTimeFormat;
+  try {
+    fmt = new Intl.DateTimeFormat('en-US', { ...options, timeZone: tz });
+  } catch {
+    fmt = new Intl.DateTimeFormat('en-US', options);
+  }
+  const at = (iso: string) => {
+    const p: Record<string, string> = {};
+    for (const x of fmt.formatToParts(new Date(iso))) p[x.type] = x.value;
+    return { day: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].indexOf(p.weekday), time: `${p.hour}:${p.minute}` };
+  };
+  document.querySelectorAll<HTMLElement>('.times[data-times]').forEach((el) => {
+    const names: string[] = JSON.parse(el.dataset.days!);
+    const byTime = new Map<string, number[]>();
+    for (const t of JSON.parse(el.dataset.times!) as Array<{ start: string; end: string }>) {
+      const start = at(t.start);
+      const key = `${start.time}–${at(t.end).time}`;
+      byTime.set(key, [...(byTime.get(key) ?? []), start.day]);
+    }
+    if (!byTime.size) return;
+    const lines = [...byTime].map(([time, days]) => ({ time, days: days.sort((a, b) => a - b) })).sort((a, b) => a.days[0] - b.days[0]);
+    el.replaceChildren(
+      ...lines.map(({ time, days }) => {
+        const line = document.createElement('span');
+        const day = document.createElement('span');
+        const hours = document.createElement('span');
+        day.textContent = days.map((d) => names[d]).join(el.dataset.join);
+        hours.textContent = time;
+        line.append(day, ' ', hours);
+        return line;
+      })
+    );
+  });
+</script>
+
+<style is:global>
+  .times > span { display: block; }
+  .times:not([data-short]) > span > span { display: block; }
+  .times[data-short] > span > span { white-space: nowrap; }
+</style>

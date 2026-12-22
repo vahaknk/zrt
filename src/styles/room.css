@@ -1,0 +1,20 @@
+/* The illustrated pages (home-2, library-2): the design's header and paper-yellow
+   wall, over PlatformLayout's. Only applies where the page has a .room. */
+:root:has(.room), :root:has(.room) body { background: #feeebb; }
+:root:has(.room) body { background: #feeebb url('/home-room/background.webp') center top / cover no-repeat; font-family: 'Noto Sans Armenian', 'Noto Sans', sans-serif; }
+:root:has(.room) .topbar { position: relative; z-index: 2; background: #f9e8b6; border: 0; padding: 0 2rem 0 3.6rem; min-height: 56px; flex-wrap: nowrap; }
+:root:has(.room) .topbar .brand { align-self: flex-start; align-items: flex-start; height: 56px; }
+:root:has(.room) .topbar .brand img { height: clamp(100px, 8.2vw, 158px); margin-top: 0.9rem; }
+:root:has(.room) .topbar .nav a { color: #010200; font-weight: 400; border: 0; }
+:root:has(.room) .topbar .nav a:hover { text-decoration: underline; }
+:root:has(.room) .topbar .nav a.active { font-weight: 700; }
+:root:has(.room.inner) .topbar .nav a.active { border-bottom: 2px solid #9683fe; }
+:root:has(.room) .topbar .who, :root:has(.room) .topbar .who .logout { color: #010200; }
+:root:has(.room) .topbar .who .name { display: none; }
+:root:has(.room) .site-footer { margin-top: 0; border-top: 0; background: #f9e8b6; padding: 1rem; }
+:root:has(.room) .site-footer .links a { color: #4b4433; }
+@media (max-width: 640px) {
+  :root:has(.room) .topbar { flex-wrap: wrap; padding: 0.5rem 1rem 0; }
+  :root:has(.room) .topbar .brand { height: auto; }
+  :root:has(.room) .topbar .brand img { height: 64px; margin: 0; }
+}

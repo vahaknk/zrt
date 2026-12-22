@@ -1,0 +1,152 @@
+---
+// The library of the illustrated home (home-2), for the team and facilitators
+// to look at before it replaces /platform/library. Positions follow the
+// 1920×1080 design: --u is one design pixel.
+import '@fontsource/noto-sans-armenian/400.css';
+import '@fontsource/noto-sans-armenian/700.css';
+import '@fontsource/noto-sans/400.css';
+import '@fontsource/noto-sans/700.css';
+import '../../../styles/room.css';
+import PlatformLayout from '../../../layouts/PlatformLayout.astro';
+import ScheduleLines from '../../../components/ScheduleLines.astro';
+import { requireMember } from '../../../lib/platformAuth';
+import { groupCards } from '../../../lib/groupPage';
+import { getPlatformLabels, makeLabelGetter } from '../../../lib/platformLabels';
+
+const member = await requireMember(Astro.request);
+if (!member) return Astro.redirect('/platform/login?next=/platform/library-2');
+if (member.role === 'student') return Astro.redirect('/platform/library');
+
+const L = makeLabelGetter(await getPlatformLabels());
+const { workshops, clouds } = await groupCards(member);
+// Two clouds share one big cloud, as drawn.
+const pairs = clouds.flatMap((_, i) => (i % 2 ? [] : [clouds.slice(i, i + 2)]));
+const workshopsTitle = workshops.length > 1 ? L('room_workshops', 'Աշխատանոցներս') : L('room_workshop', 'Աշխատանոցս');
+const cloudsTitle = clouds.length > 1 ? L('room_clouds', 'Ամպերս') : L('room_cloud', 'Ամպս');
+---
+
+<PlatformLayout title={`Zartsants Platform — ${L('nav_library', 'Գրադարանս')}`} member={member} room>
+  <div class="room inner">
+    <h1 class="sr">{L('nav_library', 'Գրադարանս')}</h1>
+
+    {workshops.length === 0 && clouds.length === 0 && (
+      <p class="empty">{L('library_empty_state', 'No workshop or cloud assigned yet.')}</p>
+    )}
+
+    <div class="groups">
+      {workshops.length > 0 && (
+        <section class="workshops" aria-label={workshopsTitle}>
+          <div class="sign" aria-hidden="true">
+            <img class="lamp" src="/home-room/lamp.webp" alt="" />
+            <svg viewBox="0 0 400 200"><path id="arc-w" d="M20 196 A180 180 0 0 1 380 196" fill="none" /><text><textPath href="#arc-w" startOffset="50%">{workshopsTitle}</textPath></text></svg>
+          </div>
+          <div class="list">
+            {workshops.map((w) => (
+              <a class="group circle" href={`/platform/library-2/workshop/${w.id}`}>
+                <img src={w.image ?? '/home-room/lamp.webp'} alt="" onerror={w.original ? `this.onerror=null;this.src='${w.original}'` : undefined} />
+                <span class="name">{w.name}</span>
+                <ScheduleLines group={w} short />
+              </a>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {clouds.length > 0 && (
+        <section class="clouds" aria-label={cloudsTitle}>
+          <div class="sign" aria-hidden="true">
+            <img class="cloud" src="/home-room/cloud.webp" alt="" />
+            <svg viewBox="0 0 400 200"><path id="arc-c" d="M20 196 A180 180 0 0 1 380 196" fill="none" /><text><textPath href="#arc-c" startOffset="50%">{cloudsTitle}</textPath></text></svg>
+          </div>
+          <div class="list">
+            {pairs.map((pair) => (
+              <div class:list={['pair', { single: pair.length === 1 }]}>
+                {pair.map((c) => (
+                  <a class="group" href={`/platform/library-2/cloud/${c.id}`}>
+                    <img src={c.image ?? '/home-room/cloud.webp'} alt="" onerror={c.original ? `this.onerror=null;this.src='${c.original}'` : undefined} />
+                    <span class="name">{c.name}</span>
+                    <ScheduleLines group={c} short />
+                  </a>
+                ))}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+    </div>
+
+    <div class="floor"><img src="/home-room/people.webp" alt="" /></div>
+  </div>
+</PlatformLayout>
+
+<style>
+  .room {
+    --u: max(100vw / 1920, 0.7px);
+    font-family: 'Noto Sans Armenian', 'Noto Sans', sans-serif;
+    color: #010200;
+    overflow: hidden;
+    display: flex; flex-direction: column;
+    min-height: calc(100dvh - 56px);
+  }
+  .room *, .room *::before { box-sizing: border-box; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .empty { margin: 20vh auto 0; font-size: 1.1rem; text-align: center; padding: 0 1rem; }
+  .groups { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: calc(60 * var(--u)) calc(75 * var(--u)); padding: calc(95 * var(--u)) calc(60 * var(--u)) 0; }
+  section { position: relative; max-width: 100%; }
+  .list { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(50 * var(--u)) calc(36 * var(--u)); }
+
+  /* The lamp or cloud with the curved title, above the first group */
+  .sign { position: relative; height: calc(195 * var(--u)); width: calc(400 * var(--u)); margin: 0 auto; }
+  .sign img { position: absolute; }
+  .sign svg { position: absolute; left: 0; width: 100%; overflow: visible; }
+  .sign text { font-size: 33px; font-weight: 700; text-anchor: middle; fill: #010200; }
+  .sign .lamp { left: 0; top: calc(4 * var(--u)); width: calc(200 * var(--u)); }
+  .workshops .sign svg { top: calc(74 * var(--u)); left: calc(62 * var(--u)); }
+  .sign .cloud { left: calc(100 * var(--u)); top: 0; width: calc(200 * var(--u)); }
+  .clouds .sign { height: calc(132 * var(--u)); }
+  .clouds .sign svg { top: calc(58 * var(--u)); }
+
+  .group { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; text-decoration: none; color: inherit; }
+  .group img { height: calc(180 * var(--u)); width: calc(230 * var(--u)); object-fit: contain; object-position: center bottom; flex-shrink: 0; transition: transform 0.35s ease; }
+  .group .name { font-size: calc(33 * var(--u)); line-height: 1.12; font-weight: 700; margin: calc(10 * var(--u)) 0 calc(8 * var(--u)); text-wrap: balance; transition: transform 0.35s ease; }
+  .group :global(.times) { font-size: max(13px, 19.5 * var(--u)); line-height: 1.25; }
+  .group:hover img { transform: rotate(-2deg) scale(1.03); }
+  .group:hover .name { transform: scale(1.04); }
+  .circle { width: calc(324 * var(--u)); height: calc(340 * var(--u)); padding: 0 calc(22 * var(--u)); }
+  .circle::before { content: ''; position: absolute; z-index: -1; left: 0; bottom: 0; width: calc(324 * var(--u)); height: calc(324 * var(--u)); border-radius: 50%; background: #fff48f; }
+  .room { isolation: isolate; }
+
+  /* Big cloud: four circles, as in the design */
+  .pair { position: relative; display: grid; grid-template-columns: calc(238 * var(--u)) calc(278 * var(--u)); width: calc(843 * var(--u)); min-height: calc(430 * var(--u)); padding: calc(29 * var(--u)) 0 0 calc(131 * var(--u)); align-content: start; }
+  .pair::before, .pair.single .group::before { content: ''; position: absolute; z-index: -1; inset: 0; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 843 430' fill='%23fdfcff'%3E%3Ccircle cx='249' cy='237' r='181.5'/%3E%3Ccircle cx='728.5' cy='206' r='113.5'/%3E%3Ccircle cx='74' cy='242' r='74'/%3E%3Ccircle cx='500' cy='215' r='214.7'/%3E%3C/svg%3E") center / 100% 100% no-repeat; }
+  .pair .group { padding: 0 calc(10 * var(--u)); }
+  .pair .group + .group::after { content: ''; position: absolute; left: calc(-2 * var(--u)); top: calc(101 * var(--u)); width: max(3px, 5 * var(--u)); height: calc(172 * var(--u)); background: #010200; }
+  .pair.single { width: calc(600 * var(--u)); grid-template-columns: calc(300 * var(--u)); padding-left: calc(150 * var(--u)); }
+  .pair.single::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 600 430' fill='%23fdfcff'%3E%3Ccircle cx='300' cy='215' r='214.7'/%3E%3Ccircle cx='500' cy='206' r='100'/%3E%3Ccircle cx='80' cy='242' r='80'/%3E%3C/svg%3E"); }
+  .pair.single .group::before { content: none; }
+
+  /* The line of the floor, 45 design pixels above the lowest foot */
+  .floor { position: relative; margin-top: auto; padding: calc(56 * var(--u)) 0 calc(30 * var(--u)); display: flex; justify-content: center; }
+  .floor::before { content: ''; position: absolute; left: 0; right: 0; bottom: calc(55 * var(--u)); height: calc(40 * var(--u)); background: url('/home-room/floor.webp') center / 100% 100% no-repeat; }
+  .floor img { position: relative; display: block; width: min(calc(988 * var(--u)), 100%); }
+
+  a:focus-visible { outline: 3px solid #6b5ce6; outline-offset: 4px; border-radius: 12px; }
+  @media (prefers-reduced-motion: reduce) {
+    .group img, .group .name { transition: none; }
+    .group:hover img, .group:hover .name { transform: none; }
+  }
+
+  /* Phones: one group under the other, every cloud on its own. */
+  @media (max-width: 760px) {
+    .room { --u: min(100vw / 520, 1px); min-height: 0; }
+    .groups { flex-direction: column; align-items: center; padding: 1.5rem 0 0; }
+    .list { flex-direction: column; align-items: center; }
+    .pair, .pair.single { display: contents; }
+    .pair::before, .pair.single::before { content: none; }
+    .pair .group { width: calc(440 * var(--u)); min-height: calc(350 * var(--u)); padding: calc(18 * var(--u)) calc(90 * var(--u)) 0; }
+    .pair .group::before { content: '' !important; position: absolute; z-index: -1; inset: 0; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 600 430' fill='%23fdfcff'%3E%3Ccircle cx='300' cy='215' r='214.7'/%3E%3Ccircle cx='500' cy='206' r='100'/%3E%3Ccircle cx='80' cy='242' r='80'/%3E%3C/svg%3E") center / 100% 100% no-repeat !important; }
+    .pair .group + .group::after { content: none; }
+    .floor { padding: 2.5rem 0.5rem 0.75rem; }
+    .floor::before { bottom: calc(0.75rem + 1.2vw); height: 14px; }
+  }
+</style>

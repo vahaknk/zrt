@@ -5,6 +5,8 @@ import { unreadCount, listNotifications } from '../lib/notifications';
 
 export interface Props {
   title: string;
+  // The new illustrated pages: the menu stays among them while they are a preview.
+  room?: boolean;
   member: {
     id?: number;
     full_name: string;
@@ -18,7 +20,9 @@ export interface Props {
   };
 }
 
-const { title, member } = Astro.props;
+const { title, member, room = false } = Astro.props;
+const home = room ? '/platform/home-2' : '/platform';
+const library = room ? '/platform/library-2' : '/platform/library';
 const pathname = Astro.url.pathname;
 const isActive = (path: string, exact = false) => (exact ? pathname === path : pathname.startsWith(path));
 const L = makeLabelGetter(await getPlatformLabels());
@@ -142,13 +146,13 @@ const newestUnread = member.id && unread ? (await listNotifications(member.id, {
   </head>
   <body data-tz={timezone ?? undefined} data-tz-label={timezone ? timezoneLabel(timezone) : undefined}>
     <header class="topbar">
-      <a class="brand" href="/platform">
+      <a class="brand" href={home}>
         <img src="/zartsants-logo.svg" alt="Zartsants" />
       </a>
       <nav class="nav">
-        <a href="/platform" class={isActive('/platform', true) ? 'active' : undefined}>{L('nav_home', 'Իմ էջս')}</a>
+        <a href={home} class={isActive(home, true) ? 'active' : undefined}>{L('nav_home', 'Իմ էջս')}</a>
         <a href="/platform/calendar" class={isActive('/platform/calendar') ? 'active' : undefined}>{L('nav_calendar', 'Օրացոյցս')}</a>
-        <a href="/platform/library" class={isActive('/platform/library') ? 'active' : undefined}>{L('nav_library', 'Գրադարանս')}</a>
+        <a href={library} class={isActive('/platform/library') ? 'active' : undefined}>{L('nav_library', 'Գրադարանս')}</a>
         {member.id && (
           <a href="/platform/inbox" class={isActive('/platform/inbox') || isActive('/platform/submissions') ? 'active' : undefined}>
             {L('nav_inbox', 'Նամակատուփս')}
