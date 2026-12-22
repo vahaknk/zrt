@@ -1,0 +1,387 @@
+---
+// Alternative home («the room»), for the team and facilitators to look at
+// before it replaces /platform. Drawings live in /public/home-room.
+// Positions follow the 1920×1080 design: --u is one design pixel.
+import '@fontsource/noto-sans-armenian/400.css';
+import '@fontsource/noto-sans-armenian/700.css';
+import '@fontsource/noto-sans/400.css';
+import '@fontsource/noto-sans/700.css';
+import PlatformLayout from '../../layouts/PlatformLayout.astro';
+import { requireMember, memberTimezone, displayName, memberGroups } from '../../lib/platformAuth';
+import { getPlatformLabels, makeLabelGetter } from '../../lib/platformLabels';
+import { weekFrom, weekSessions, ymd } from '../../lib/weekSchedule';
+import { CALENDAR_WEEKDAYS, MONTH_LABELS } from '../../lib/minorFormContent';
+
+const member = await requireMember(Astro.request);
+if (!member) return Astro.redirect('/platform/login?next=/platform/home-2');
+if (member.role === 'student') return Astro.redirect('/platform');
+
+const L = makeLabelGetter(await getPlatformLabels());
+const { workshops, clouds } = await memberGroups(member);
+const week = weekFrom(Astro.url.searchParams.get('week'));
+const sessions = await weekSessions({
+  workshops,
+  clouds,
+  weekDates: week,
+  memberId: member.id,
+  allMeetings: member.role === 'team',
+  showAbsences: true,
+});
+
+const shift = (days: number) => ymd(new Date(week[0].getFullYear(), week[0].getMonth(), week[0].getDate() + days));
+const months = MONTH_LABELS.hyw;
+const weekdays = CALENDAR_WEEKDAYS.hyw;
+const dayText = (d: Date) => `${months[d.getMonth()]} ${d.getDate()}`;
+const [greetBefore, greetAfter = ''] = L('dashboard_greeting', 'Բարե՛ւ, {name}').split('{name}');
+const time = (min: number) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
+const noteFor = (s: (typeof sessions)[number]) =>
+  s.cancelled
+    ? s.note ?? L('calendar_cancelled', 'Cancelled')
+    : s.absent.length
+      ? `${L('calendar_absent', 'Չեն մասնակցիր՝')} ${s.absent.join(', ')}`
+      : null;
+---
+
+<PlatformLayout title="Zartsants Platform" member={member}>
+  <div class="room">
+    <h1>{greetBefore}<strong>{displayName(member)}</strong>{greetAfter}</h1>
+
+    <div class="wall" data-monday={Date.UTC(week[0].getFullYear(), week[0].getMonth(), week[0].getDate()) / 864e5}>
+      <a class="picture parev" href="/platform/parev">
+        <img class="frame" src="/home-room/frame.webp" alt="" />
+        <img class="boy" src="/home-room/boy.webp" alt="" />
+        <span class="bubble">{L('dashboard_tile_parev', 'Բարե՛ւ')}</span>
+      </a>
+
+      <section class="cal" aria-label={L('nav_calendar', 'Օրացոյցս')}>
+        <div class="weeknav">
+          <a class="prev" href={`/platform/home-2?week=${shift(-7)}`}>{L('calendar_prev_week', 'նախորդ')}</a>
+          <span class="range"><span>{dayText(week[0])} –</span> <span>{dayText(week[6])}</span></span>
+          <a class="next" href={`/platform/home-2?week=${shift(7)}`}>{L('calendar_next_week', 'յաջորդ')}</a>
+        </div>
+        <div class="board">
+          <div class="days">
+            {week.map((d) => <div>{weekdays[(d.getDay() + 6) % 7]} {d.getDate()}</div>)}
+          </div>
+          <div class="scroller" tabindex="0">
+            <div class="grid">
+              {sessions.map((s) => {
+                const note = noteFor(s);
+                return (
+                  <a
+                    class:list={['session', s.kind, { cancelled: s.cancelled }]}
+                    href={s.cancelled ? undefined : s.href}
+                    title={[s.label, note].filter(Boolean).join(' — ')}
+                    data-start={s.startIso}
+                    data-end={s.endIso}
+                    data-day={s.dayIndex}
+                  >
+                    <span class="name">{s.label}</span>
+                    <span class="time">{time(s.startMin)}–{time(s.endMin)}</span>
+                    {note && <span class="note">{note}</span>}
+                  </a>
+                );
+              })}
+            </div>
+          </div>
+          <div class="bar" aria-hidden="true"><div class="thumb"></div></div>
+          {sessions.length === 0 && <p class="empty">{L('calendar_empty_state', 'No workshop or cloud assigned yet.')}</p>}
+        </div>
+        <div class="agenda">
+          {week.map((d, i) => (
+            <div class="agenda-day" data-day={i} hidden={!sessions.some((s) => s.dayIndex === i)}>
+              <h2>{weekdays[i]} {d.getDate()}</h2>
+              <div class="agenda-list"></div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <a class="picture lratu" href="/platform/lratu">
+        <img class="sky" src="/home-room/sky.webp" alt="" />
+        <img class="megaphone" src="/home-room/megaphone.webp" alt="" />
+        <span class="bubble">{L('dashboard_tile_lratu', 'Լրատու')}</span>
+      </a>
+    </div>
+
+    <div class="floor">
+      <img class="dancer" src="/home-room/dancer.webp" alt="" />
+      <a class="library" href="/platform/library">
+        <span>{L('dashboard_tile_library', 'Գրադարանս')}</span>
+        <img src="/home-room/library.webp" alt="" />
+      </a>
+      <img class="reader" src="/home-room/reader.webp" alt="" />
+    </div>
+  </div>
+</PlatformLayout>
+
+<style>
+  .room {
+    /* One design pixel: the whole room fits the window, but never shrinks
+       so far (short windows) that it can't be read — then the page scrolls. */
+    --u: max(min(100vw / 1920, 100dvh / 1080), min(100vw / 1920, 0.7px));
+    /* The calendar's own pixel: a little larger on small screens, for the text. */
+    --c: max(var(--u), min(0.85px, var(--u) * 1.13));
+    font-family: 'Noto Sans Armenian', 'Noto Sans', sans-serif;
+    color: #010200;
+    overflow: hidden;
+    padding-top: calc(16 * var(--u));
+  }
+  .room *, .room *::before, .room *::after { box-sizing: border-box; }
+  h1 { font-size: calc(37 * var(--u)); font-weight: 400; color: #00008e; text-align: center; line-height: 1.35; margin: 0; }
+  h1 strong { font-weight: 700; }
+
+  .wall { position: relative; width: calc(1920 * var(--u)); margin: 0 auto; display: flex; justify-content: center; padding-top: calc(18 * var(--u)); }
+
+  /* Pictures on the wall */
+  .picture { position: absolute; text-decoration: none; }
+  .picture img { position: absolute; display: block; transition: transform 0.35s ease; }
+  .picture .bubble {
+    position: absolute; display: flex; align-items: center; justify-content: center; white-space: nowrap;
+    font-size: calc(39 * var(--u)); font-weight: 700; background: center / 100% 100% no-repeat; transition: transform 0.35s ease;
+  }
+  .parev { left: calc(140 * var(--u)); top: calc(97 * var(--u)); width: calc(408 * var(--u)); height: calc(328 * var(--u)); }
+  .parev .frame { left: calc(118 * var(--u)); top: calc(38 * var(--u)); width: calc(290 * var(--u)); }
+  .parev .boy { left: calc(170 * var(--u)); top: calc(78 * var(--u)); width: calc(226 * var(--u)); transform-origin: 50% 100%; }
+  .parev .bubble { left: 0; top: 0; width: calc(220 * var(--u)); height: calc(142 * var(--u)); padding: 0 calc(34 * var(--u)) calc(6 * var(--u)) 0; color: #1cb57e; background-image: url('/home-room/bubble-left.webp'); }
+  .lratu { left: calc(1418 * var(--u)); top: calc(125 * var(--u)); width: calc(372 * var(--u)); height: calc(280 * var(--u)); }
+  .lratu .sky { left: 0; top: calc(32 * var(--u)); width: calc(232 * var(--u)); }
+  .lratu .megaphone { left: calc(12 * var(--u)); top: calc(46 * var(--u)); width: calc(182 * var(--u)); transform-origin: 20% 80%; }
+  .lratu .bubble { left: calc(136 * var(--u)); top: 0; width: calc(236 * var(--u)); height: calc(116 * var(--u)); padding: 0 0 calc(8 * var(--u)) calc(24 * var(--u)); color: #8d6200; background-image: url('/home-room/bubble-right.webp'); }
+  .picture:hover .boy { transform: rotate(-3deg); }
+  .picture:hover .megaphone { transform: rotate(-7deg); }
+  .picture:hover .bubble { transform: scale(1.06); }
+
+  /* Calendar */
+  .cal { width: calc(610 * var(--c)); --text: max(11px, 12 * var(--c)); }
+  .weeknav { display: flex; justify-content: space-between; align-items: center; font-size: max(13px, 18 * var(--c)); padding: 0 calc(4 * var(--c)); }
+  .weeknav a { color: inherit; text-decoration: none; padding-bottom: calc(18 * var(--c)); background: url('/home-room/arrow.webp') right bottom / calc(66 * var(--c)) auto no-repeat; min-width: calc(80 * var(--c)); }
+  .weeknav .prev { position: relative; background: none; text-align: right; }
+  .weeknav .prev::before { content: ''; position: absolute; left: 0; bottom: 0; width: calc(66 * var(--c)); height: calc(24.5 * var(--c)); background: url('/home-room/arrow.webp') center / 100% 100% no-repeat; transform: scaleX(-1); }
+  .range span { white-space: nowrap; }
+  .weeknav a:hover { text-decoration: underline; }
+  .board { position: relative; height: calc(410 * var(--c)); background: url('/home-room/paper.webp') center / 100% 100% no-repeat; padding: calc(14 * var(--c)) calc(12 * var(--c)) calc(14 * var(--c)) calc(14 * var(--c)); }
+  .board::after {
+    /* Column lines, over the whole sheet */
+    content: ''; position: absolute; inset: calc(14 * var(--c)) calc(12 * var(--c)) calc(14 * var(--c)) calc(14 * var(--c)); pointer-events: none;
+    background: repeating-linear-gradient(to right, transparent 0 calc(100% / 7 - 1.5px), rgb(0 0 0 / 0.17) calc(100% / 7 - 1.5px) calc(100% / 7));
+    -webkit-mask: linear-gradient(to right, #000 calc(100% - 4px), transparent 0); mask: linear-gradient(to right, #000 calc(100% - 4px), transparent 0);
+  }
+  .days { display: grid; grid-template-columns: repeat(7, 1fr); height: calc(36 * var(--c)); align-items: center; text-align: center; font-size: max(12px, 17 * var(--c)); white-space: nowrap; }
+  /* The scroll area starts left of the sheet, so the hours scroll with it. */
+  .scroller { position: absolute; left: calc(-52 * var(--c)); right: calc(12 * var(--c)); top: calc(50 * var(--c)); bottom: calc(16 * var(--c)); overflow-y: auto; scrollbar-width: none; outline-offset: 2px; }
+  .scroller::-webkit-scrollbar { display: none; }
+  .grid { position: relative; margin-left: calc(66 * var(--c)); height: 100%; }
+  .bar { position: absolute; right: calc(-26 * var(--c)); top: calc(42 * var(--c)); bottom: calc(16 * var(--c)); width: calc(21 * var(--c)); border-radius: 99px; background: #006c54; }
+  .bar .thumb { position: absolute; left: 17%; right: 17%; top: 0; border-radius: 99px; background: #fff; cursor: grab; touch-action: none; }
+  .empty { position: absolute; inset: 45% 10% auto; text-align: center; font-size: max(13px, 17 * var(--c)); margin: 0; }
+  .agenda { display: none; }
+
+  /* Library and people */
+  .floor { position: relative; width: calc(1920 * var(--u)); height: calc(478 * var(--u)); margin: calc(6 * var(--u)) auto 0; }
+  .floor::before { content: ''; position: absolute; left: 50%; bottom: calc(56 * var(--u)); width: 100vw; height: calc(40 * var(--u)); transform: translateX(-50%); background: url('/home-room/floor.webp') center / 100% 100% no-repeat; }
+  .floor img { position: absolute; display: block; }
+  .dancer { left: calc(340 * var(--u)); bottom: calc(34 * var(--u)); width: calc(250 * var(--u)); }
+  .reader { left: calc(1240 * var(--u)); bottom: calc(24 * var(--u)); width: calc(390 * var(--u)); }
+  .library { position: absolute; left: calc(620 * var(--u)); bottom: 0; width: calc(684 * var(--u)); height: 100%; text-decoration: none; text-align: center; }
+  .library span { position: relative; z-index: 1; display: block; font-size: calc(39 * var(--u)); line-height: 1.35; font-weight: 700; color: #c11500; transition: transform 0.35s ease; }
+  .library img { left: 0; bottom: 0; width: 100%; }
+  .library:hover span { transform: scale(1.06); }
+
+  a:focus-visible, .scroller:focus-visible { outline: 3px solid #6b5ce6; border-radius: 8px; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .picture img, .picture .bubble, .library span { transition: none; }
+    .picture:hover .boy, .picture:hover .megaphone, .picture:hover .bubble, .library:hover span { transform: none; }
+  }
+
+  /* Tablets: pictures side by side above the calendar. */
+  @media (max-width: 1023px) {
+    .room { --u: calc(100vw / 1000); --c: calc(100vw / 740); padding-top: 1rem; }
+    h1 { font-size: clamp(1.35rem, 4vw, 2rem); padding: 0 1rem; }
+    .wall { width: 100%; flex-wrap: wrap; justify-content: space-evenly; padding-top: 0.5rem; }
+    .picture { position: relative; left: auto; top: auto; order: 1; }
+    .cal { order: 2; margin: calc(40 * var(--u)) calc(56 * var(--c)) 0 calc(64 * var(--c)); }
+    .floor { width: 100%; height: calc(500 * var(--u)); margin-top: calc(40 * var(--u)); }
+    .library { left: calc(150 * var(--u)); width: calc(650 * var(--u)); }
+    .dancer { left: calc(-6 * var(--u)); width: calc(190 * var(--u)); }
+    .reader { left: auto; right: calc(-4 * var(--u)); width: calc(230 * var(--u)); }
+  }
+
+  /* Phones: the week as a list; the library with its people beneath. */
+  @media (max-width: 640px) {
+    .room { --u: calc(100vw / 860); }
+    .picture .bubble { font-size: calc(41 * var(--u)); }
+    .cal { width: 100%; margin: 1.5rem 1rem 0; }
+    .weeknav { --c: 1px; font-size: 0.95rem; }
+    .weeknav a { min-height: 44px; }
+    .weeknav .range { text-align: center; font-weight: 700; font-size: 0.9rem; }
+    .board { display: none; }
+    .agenda { display: block; margin-top: 1rem; }
+    .library { left: calc(60 * var(--u)); width: calc(740 * var(--u)); }
+    .library span { font-size: 1.35rem; }
+    .floor { height: calc(840 * var(--u)); margin-top: 2rem; }
+    .library { bottom: calc(320 * var(--u)); height: calc(520 * var(--u)); }
+    .floor::before { bottom: calc(50 * var(--u)); }
+    .dancer { left: calc(90 * var(--u)); bottom: calc(24 * var(--u)); width: calc(210 * var(--u)); }
+    .reader { right: calc(60 * var(--u)); bottom: calc(18 * var(--u)); width: calc(390 * var(--u)); }
+  }
+</style>
+
+<style is:global>
+  /* This page only: the design's header and paper-yellow wall, over
+     PlatformLayout's. */
+  :root:has(.room), :root:has(.room) body { background: #feeebb; }
+  :root:has(.room) body { background: #feeebb url('/home-room/background.webp') center top / cover no-repeat; font-family: 'Noto Sans Armenian', 'Noto Sans', sans-serif; }
+  :root:has(.room) .topbar { position: relative; z-index: 2; background: #f9e8b6; border: 0; padding: 0 2rem 0 3.6rem; min-height: 56px; flex-wrap: nowrap; }
+  :root:has(.room) .topbar .brand { align-self: flex-start; align-items: flex-start; height: 56px; }
+  :root:has(.room) .topbar .brand img { height: clamp(100px, 8.2vw, 158px); margin-top: 0.9rem; }
+  :root:has(.room) .topbar .nav a { color: #010200; font-weight: 400; border: 0; }
+  :root:has(.room) .topbar .nav a:hover { text-decoration: underline; }
+  :root:has(.room) .topbar .nav a:first-child { font-weight: 700; }
+  :root:has(.room) .topbar .who, :root:has(.room) .topbar .who .logout { color: #010200; }
+  :root:has(.room) .topbar .who .name { display: none; }
+  :root:has(.room) .site-footer { margin-top: 0; border-top: 0; background: #f9e8b6; padding: 1rem; }
+  :root:has(.room) .site-footer .links a { color: #4b4433; }
+  @media (max-width: 640px) {
+    :root:has(.room) .topbar { flex-wrap: wrap; padding: 0.5rem 1rem 0; }
+    :root:has(.room) .topbar .brand { height: auto; }
+    :root:has(.room) .topbar .brand img { height: 64px; margin: 0; }
+  }
+
+  /* Sessions are moved and copied by the script below. */
+  .room .session { position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 2px 0; overflow: hidden; font-size: var(--text); line-height: 1.2; color: #010200; text-decoration: none; background: url('/home-room/session-workshop.webp') center / 100% 100% no-repeat; }
+  .room .session.cloud { background-image: url('/home-room/session-cloud.webp'); }
+  .room .session.meeting { background-image: url('/home-room/session-meeting.webp'); }
+  .room .session .name { max-width: 100%; overflow-wrap: anywhere; letter-spacing: -0.03em; }
+  .room .session .time { white-space: nowrap; letter-spacing: -0.02em; }
+  .room .session .note { font-size: 0.9em; font-style: italic; }
+  .room a.session[href]:hover .name { text-decoration: underline; }
+  .room .session.cancelled { background-image: none; opacity: 0.7; }
+  .room .session.cancelled .name { text-decoration: line-through; }
+  .room .hour { position: absolute; left: calc(-14 * var(--c)); right: 0; height: calc(6 * var(--c)); transform: translateY(-50%); background: url('/home-room/line-h.webp') left center / 100% 100% no-repeat; pointer-events: none; }
+  .room .bar[hidden] { display: none; }
+  .room .hour span { position: absolute; right: 100%; top: 50%; transform: translateY(-50%); padding-right: calc(5 * var(--c)); font-size: max(11px, 16 * var(--c)); }
+  .room .agenda h2 { font-size: 1rem; font-weight: 700; margin: 0 0 0.3rem; }
+  .room .agenda-day { margin-bottom: 1rem; }
+  .room .agenda .session { position: relative; flex-direction: row; flex-wrap: wrap; justify-content: flex-start; gap: 0.1rem 0.9rem; text-align: left; background: #fffdf6; border: 2px solid #1a1a1a; border-left: 12px solid #f0a63c; border-radius: 14px 10px 16px 9px; padding: 0.7rem 0.9rem; margin-bottom: 0.5rem; font-size: 0.95rem; }
+  .room .agenda .session.cloud { border-left-color: #a99aff; }
+  .room .agenda .session.meeting { border-left-color: #58c79e; }
+  .room .agenda .session .time { order: -1; font-weight: 700; }
+  .room .agenda .session .note { flex-basis: 100%; }
+</style>
+
+<script>
+  // Lays the week out in the member's registered timezone (<body data-tz>),
+  // or the browser's own when none is on file.
+  const room = document.querySelector<HTMLElement>('.room')!;
+  const scroller = room.querySelector<HTMLElement>('.scroller')!;
+  const grid = room.querySelector<HTMLElement>('.grid')!;
+  const bar = room.querySelector<HTMLElement>('.bar')!;
+  const thumb = room.querySelector<HTMLElement>('.thumb')!;
+
+  const options: Intl.DateTimeFormatOptions = { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' };
+  let fmt: Intl.DateTimeFormat;
+  try {
+    fmt = new Intl.DateTimeFormat('en-US', { ...options, timeZone: document.body.dataset.tz || undefined });
+  } catch {
+    fmt = new Intl.DateTimeFormat('en-US', options);
+  }
+  // Wall-clock day number and minutes since midnight of an instant.
+  const wall = (iso: string) => {
+    const p: Record<string, string> = {};
+    for (const x of fmt.formatToParts(new Date(iso))) p[x.type] = x.value;
+    return { day: Date.UTC(+p.year, +p.month - 1, +p.day) / 864e5, min: +p.hour * 60 + +p.minute };
+  };
+  const hhmm = (min: number) => `${String(Math.floor(min / 60) % 24).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
+  const monday = Number(room.querySelector<HTMLElement>('.wall')!.dataset.monday);
+
+  const items = [...grid.querySelectorAll<HTMLElement>('.session')].map((el) => {
+    const s = wall(el.dataset.start!);
+    const e = wall(el.dataset.end!);
+    // Far from the group's timezone a session can fall on the next or
+    // previous day; one that leaves the week keeps its original column.
+    const local = s.day - monday;
+    const day = local >= 0 && local < 7 ? local : Number(el.dataset.day);
+    const end = e.min + (e.day - s.day) * 1440;
+    el.querySelector('.time')!.textContent = `${hhmm(s.min)}–${hhmm(end)}`;
+    return { el, day, start: s.min, end, col: 0, cols: 1 };
+  });
+  items.sort((a, b) => a.day - b.day || a.start - b.start);
+
+  // Overlapping sessions share the day's column side by side.
+  let cluster: typeof items = [];
+  const close = () => cluster.forEach((x) => (x.cols = Math.max(...cluster.map((c) => c.col)) + 1));
+  for (const it of items) {
+    if (cluster.length && (cluster[0].day !== it.day || Math.max(...cluster.map((c) => c.end)) <= it.start)) {
+      close();
+      cluster = [];
+    }
+    while (cluster.some((c) => c.col === it.col && c.end > it.start)) it.col++;
+    cluster.push(it);
+  }
+  close();
+
+  // Whole hours around the sessions, and at least what the sheet can show.
+  const VISIBLE = 4;
+  let from = items.length ? Math.floor(Math.min(...items.map((i) => i.start)) / 60) : 10;
+  let to = items.length ? Math.ceil(Math.max(...items.map((i) => i.end)) / 60) : 14;
+  while (to - from < VISIBLE) from > 0 && (to - from) % 2 ? from-- : to++;
+  const PAD = 0.3; // hours of air above the first line, for its label
+  const HOUR = 84; // design pixels
+  const y = (min: number) => `calc(${(min / 60 - from + PAD) * HOUR} * var(--c))`;
+  grid.style.height = `calc(${(to - from + 2 * PAD) * HOUR} * var(--c))`;
+  for (let h = from; h <= to; h++) {
+    const line = document.createElement('div');
+    line.className = 'hour';
+    line.style.top = y(h * 60);
+    line.innerHTML = `<span>${hhmm(h * 60)}</span>`;
+    grid.prepend(line);
+  }
+  for (const { el, day, start, end, col, cols } of items) {
+    el.style.top = y(start);
+    el.style.height = `calc(${Math.max(72, ((end - start) / 60) * HOUR)} * var(--c))`;
+    el.style.left = `calc(100% / 7 * ${day + col / cols})`;
+    el.style.width = `calc(100% / 7 / ${cols})`;
+    const list = room.querySelector<HTMLElement>(`.agenda-day[data-day="${day}"] .agenda-list`)!;
+    const copy = el.cloneNode(true) as HTMLElement;
+    copy.removeAttribute('style');
+    list.append(copy);
+  }
+  room.querySelectorAll<HTMLElement>('.agenda-day').forEach((d) => (d.hidden = !d.querySelector('.session')));
+
+  // The green scrollbar.
+  const syncBar = () => {
+    const ratio = scroller.clientHeight / scroller.scrollHeight;
+    bar.hidden = !scroller.clientHeight || ratio > 0.99;
+    thumb.style.height = `${ratio * 94}%`;
+    thumb.style.top = `${3 + (scroller.scrollTop / scroller.scrollHeight) * 94}%`;
+  };
+  scroller.addEventListener('scroll', syncBar);
+  thumb.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    thumb.setPointerCapture(e.pointerId);
+    const y0 = e.clientY;
+    const top0 = scroller.scrollTop;
+    const move = (m: PointerEvent) => (scroller.scrollTop = top0 + ((m.clientY - y0) / (bar.clientHeight * 0.94)) * scroller.scrollHeight);
+    thumb.addEventListener('pointermove', move);
+    thumb.addEventListener('lostpointercapture', () => thumb.removeEventListener('pointermove', move), { once: true });
+  });
+  bar.addEventListener('pointerdown', (e) => {
+    if (e.target === bar) scroller.scrollTop = ((e.clientY - bar.getBoundingClientRect().top) / bar.clientHeight) * scroller.scrollHeight - scroller.clientHeight / 2;
+  });
+
+  // Open on this week's next session; other weeks, on the hours with the most
+  // sessions. Always just above a whole hour, so its label isn't cut.
+  const now = Date.now();
+  const at = (i: (typeof items)[number]) => Date.parse(i.el.dataset.start!);
+  const thisWeek = items.some((i) => at(i) <= now) && items.some((i) => at(i) > now);
+  const next = thisWeek ? items.filter((i) => Date.parse(i.el.dataset.end!) > now).sort((a, b) => at(a) - at(b))[0] : undefined;
+  const shown = (h: number) => items.filter((i) => i.start >= h * 60 && i.end <= (h + VISIBLE) * 60).length;
+  let open = from;
+  if (next) open = Math.max(from, Math.floor(next.start / 60) - 1);
+  else for (let h = from; h <= to - VISIBLE; h++) if (shown(h) > shown(open)) open = h;
+  scroller.scrollTop = ((open - from) * grid.clientHeight) / (to - from + 2 * PAD);
+  syncBar();
+  addEventListener('resize', syncBar);
+</script>
