@@ -165,7 +165,8 @@ const mayViewAs = !viewing && !!member.id && (await canViewAs({ id: member.id, r
         (() => {
           const bar = document.getElementById('viewing');
           bar.querySelector('button').addEventListener('click', async () => {
-            await fetch('/api/platform/view-as', { method: 'DELETE' });
+            // Without a content type the server takes this for a form from another site and refuses it.
+            await fetch('/api/platform/view-as', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: '{}' });
             location.href = '/platform/view-as';
           });
           // The server refuses to save anyway; this only shows why nothing happened.
