@@ -23,3 +23,10 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv;
 }
+
+declare namespace App {
+  interface Locals {
+    // Set while an administrator looks at the platform as another member.
+    viewing?: boolean;
+  }
+}

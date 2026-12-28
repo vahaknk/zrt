@@ -1,6 +1,7 @@
 import { randomBytes } from 'crypto';
 import { adminGet } from './directusAdmin';
 import { TIMEZONE_GROUPS } from './minorFormContent';
+import { viewedMember } from './viewAs';
 
 const SESSION_COOKIE = 'zrt_platform_session';
 const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 30; // 30 days
@@ -198,19 +199,42 @@ function getCookie(request: Request, name: string): string | null {
   return match ? match[1] : null;
 }
 
+// Whoever the page is for: the signed-in member, or, while an administrator is
+// using "view as", the member being viewed (see lib/viewAs.ts).
 export async function requireMember(request: Request): Promise<Member | null> {
+  const viewed = viewedMember();
+  if (viewed) return viewed;
   const token = getCookie(request, SESSION_COOKIE);
   if (!token) return null;
 
   const nowIso = new Date().toISOString().replace(/\.\d{3}Z$/, '');
-  const filter = {
+  return loadMember({
     _and: [
       { session_token: { _eq: token } },
       { status: { _eq: 'active' } },
       { session_expires_at: { _gt: nowIso } },
     ],
-  };
+  });
+}
 
+export async function memberById(id: number): Promise<Member | null> {
+  if (!Number.isInteger(id) || id <= 0) return null;
+  return loadMember({ _and: [{ id: { _eq: id } }, { status: { _eq: 'active' } }] });
+}
+
+// Asked for separately from the member, so that a problem with this one field
+// can never keep anybody from signing in: no answer simply means no.
+export async function canViewAs(member: Pick<Member, 'id' | 'role' | 'moderator'>): Promise<boolean> {
+  if (!member.moderator && member.role !== 'team') return false;
+  try {
+    const res = await adminGet(`/items/platform_members/${member.id}?fields=can_view_as`);
+    return res.data?.can_view_as === true;
+  } catch {
+    return false;
+  }
+}
+
+async function loadMember(filter: object): Promise<Member | null> {
   try {
     const res = await adminGet(
       `/items/platform_members?filter=${encodeURIComponent(JSON.stringify(filter))}` +

@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 import { adminPatch } from '../../../lib/directusAdmin';
+import { VIEW_AS_COOKIE } from '../../../lib/viewAs';
 import { requireMember, SESSION_COOKIE } from '../../../lib/platformAuth';
 
 export const GET: APIRoute = async ({ request, cookies, redirect }) => {
@@ -14,6 +15,7 @@ export const GET: APIRoute = async ({ request, cookies, redirect }) => {
       // Non-critical — clearing the cookie below still logs the browser out.
     }
   }
+  cookies.delete(VIEW_AS_COOKIE, { path: '/' });
   cookies.delete(SESSION_COOKIE, { path: '/' });
   return redirect('/platform/login');
 };

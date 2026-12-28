@@ -1,3 +1,5 @@
+import { assertMayWrite } from './viewAs';
+
 const DIRECTUS_URL = import.meta.env.DIRECTUS_URL as string;
 const DIRECTUS_TOKEN = import.meta.env.DIRECTUS_TOKEN as string;
 
@@ -18,6 +20,7 @@ export async function adminGet(path: string) {
 }
 
 export async function adminPatch(path: string, body: object) {
+  assertMayWrite();
   const res = await fetch(`${DIRECTUS_URL}${path}`, {
     method: 'PATCH',
     headers: headers(),
@@ -31,6 +34,7 @@ export async function adminPatch(path: string, body: object) {
 }
 
 export async function adminPost(path: string, body: object) {
+  assertMayWrite();
   const res = await fetch(`${DIRECTUS_URL}${path}`, {
     method: 'POST',
     headers: headers(),
@@ -44,6 +48,7 @@ export async function adminPost(path: string, body: object) {
 }
 
 export async function adminDelete(path: string) {
+  assertMayWrite();
   const res = await fetch(`${DIRECTUS_URL}${path}`, {
     method: 'DELETE',
     headers: headers(),

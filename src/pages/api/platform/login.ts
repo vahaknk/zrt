@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 import { adminGet, adminPatch } from '../../../lib/directusAdmin';
+import { VIEW_AS_COOKIE } from '../../../lib/viewAs';
 import { generateSessionToken, sessionCookieOptions, SESSION_COOKIE } from '../../../lib/platformAuth';
 
 // Brute-force guard: too many failed logins from one IP, or against one
@@ -58,6 +59,7 @@ export const POST: APIRoute = async ({ request, cookies, clientAddress }) => {
     session_token: token,
     session_expires_at: expiresAt,
   });
+  cookies.delete(VIEW_AS_COOKIE, { path: '/' });
   cookies.set(SESSION_COOKIE, token, sessionCookieOptions());
 
   return new Response(JSON.stringify({ success: true }), { status: 200 });

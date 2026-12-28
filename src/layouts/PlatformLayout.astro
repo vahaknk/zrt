@@ -1,5 +1,5 @@
 ---
-import { displayName, hasFacilitatorPage, memberTimezone, timezoneLabel } from '../lib/platformAuth';
+import { displayName, canViewAs, hasFacilitatorPage, memberTimezone, timezoneLabel } from '../lib/platformAuth';
 import { getPlatformLabels, makeLabelGetter } from '../lib/platformLabels';
 import { unreadCount, listNotifications } from '../lib/notifications';
 
@@ -32,6 +32,8 @@ const timezone = memberTimezone(member);
 const unread = member.id ? await unreadCount(member.id) : 0;
 // Newest unread id at page load: the live check only pops up what's newer.
 const newestUnread = member.id && unread ? (await listNotifications(member.id, { unreadOnly: true, limit: 1 }))[0]?.id ?? 0 : 0;
+const viewing = Astro.locals.viewing === true;
+const mayViewAs = !viewing && !!member.id && (await canViewAs({ id: member.id, role: member.role ?? null, moderator: member.moderator ?? null }));
 ---
 
 <!doctype html>
@@ -128,6 +130,14 @@ const newestUnread = member.id && unread ? (await listNotifications(member.id, {
         .nav a { padding: 0.55rem 0; }
       }
 
+      .viewing {
+        position: sticky; top: 0; z-index: 60; display: flex; align-items: center; justify-content: center; flex-wrap: wrap;
+        gap: 0.4rem 1rem; padding: 0.6rem 1rem; background: #ffd91a; color: #1a1a1a; font-size: 0.9rem; text-align: center;
+      }
+      .viewing.flash { animation: viewing-flash 0.5s 2; }
+      @keyframes viewing-flash { 50% { background: #1a1a1a; color: #fff; } }
+      .viewing button { font: inherit; font-weight: 700; color: #fff; background: #1a1a1a; border: 0; border-radius: 999px; padding: 0.4rem 1rem; cursor: pointer; }
+
       .site-footer {
         flex-shrink: 0;
         margin-top: 2rem;
@@ -145,6 +155,32 @@ const newestUnread = member.id && unread ? (await listNotifications(member.id, {
     </style>
   </head>
   <body data-tz={timezone ?? undefined} data-tz-label={timezone ? timezoneLabel(timezone) : undefined}>
+    {viewing && (
+      <div class="viewing" id="viewing" role="status">
+        <span><strong>{L('view_as_now', 'Կը դիտես որպէս')} {displayName(member)}</strong></span>
+        <span>{L('view_as_only', 'Միայն դիտելու համար է, ոչինչ կը պահուի։')}</span>
+        <button type="button">{L('view_as_back', 'Վերադառնալ')}</button>
+      </div>
+      <script is:inline>
+        (() => {
+          const bar = document.getElementById('viewing');
+          bar.querySelector('button').addEventListener('click', async () => {
+            await fetch('/api/platform/view-as', { method: 'DELETE' });
+            location.href = '/platform/view-as';
+          });
+          // The server refuses to save anyway; this only shows why nothing happened.
+          const real = window.fetch;
+          window.fetch = async (input, init) => {
+            const res = await real(input, init);
+            const method = (init?.method ?? 'GET').toUpperCase();
+            if (res.status === 403 && method !== 'GET' && !String(input).includes('/views/')) {
+              bar.classList.remove('flash'); void bar.offsetWidth; bar.classList.add('flash');
+            }
+            return res;
+          };
+        })();
+      </script>
+    )}
     <header class="topbar">
       <a class="brand" href={home}>
         <img src="/zartsants-logo.svg" alt="Zartsants" />
@@ -165,6 +201,9 @@ const newestUnread = member.id && unread ? (await listNotifications(member.id, {
           <a href="/platform/review" class={isActive('/platform/review') ? 'active' : undefined}>
             {L('nav_review', 'Ստուգում')}
           </a>
+        )}
+        {mayViewAs && (
+          <a href="/platform/view-as" class={isActive('/platform/view-as') ? 'active' : undefined}>{L('nav_view_as', 'Դիտել որպէս')}</a>
         )}
       </nav>
       <div class="who">
