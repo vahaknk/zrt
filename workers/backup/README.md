@@ -8,6 +8,8 @@ copy needs is deleted there. At 04.00 UTC the server mails if a night is missing
 The private key is NOT on Railway, Hetzner or in this repository. Without it the backup cannot be opened.
 
 Deploy: `railway up workers/backup --path-as-root --project <id> --environment production --service backup`
+Schedule: a setting of the service on Railway (cron `15 1 * * *`, restart never). A railway.json in this folder was
+ignored, so check "next run" on Railway after changing anything.
 Server script: copy `receive-zartsants.py` to `/opt/stacks/backups/`.
 
 ## Restore
